@@ -1,3 +1,4 @@
+using IDS.Project.Infrastructure.Authentication;
 using IDS.Project.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Google;
@@ -23,11 +24,25 @@ public static class ApplicationBuilderExtensions
         var configuration = serviceProvider.GetRequiredService<IConfiguration>();
         var logger = serviceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("OAuthStartup");
         var authenticationSchemeProvider = serviceProvider.GetRequiredService<IAuthenticationSchemeProvider>();
+        var jwtConfigurationStatus = serviceProvider.GetRequiredService<JwtConfigurationStatus>();
 
         var schemes = await authenticationSchemeProvider.GetAllSchemesAsync();
         var configuredSchemes = schemes
             .Select(scheme => scheme.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (jwtConfigurationStatus.IsConfigured)
+        {
+            logger.LogInformation("JWT authentication is configured.");
+        }
+        else
+        {
+            logger.LogWarning(
+                "JWT authentication is not fully configured. Missing settings: {MissingSettings}",
+                jwtConfigurationStatus.MissingSettings.Count == 0
+                    ? "<unknown>"
+                    : string.Join(", ", jwtConfigurationStatus.MissingSettings));
+        }
 
         LogProviderState(
             logger,

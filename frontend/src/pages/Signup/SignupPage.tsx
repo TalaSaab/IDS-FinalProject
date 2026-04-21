@@ -64,16 +64,6 @@ export function SignupPage() {
   const redirectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const { body } = document;
-    const previousOverflow = body.style.overflow;
-    body.style.overflow = 'hidden';
-
-    return () => {
-      body.style.overflow = previousOverflow;
-    };
-  }, []);
-
-  useEffect(() => {
     return () => {
       if (redirectTimerRef.current !== null) {
         window.clearTimeout(redirectTimerRef.current);
@@ -440,11 +430,11 @@ export function SignupPage() {
 
 const pageStyles: Record<string, SxProps<Theme>> = {
   root: {
-    height: '100vh',
+    minHeight: '100dvh',
     width: '100%',
     display: 'flex',
     flexDirection: 'column',
-    overflow: 'hidden',
+    overflowX: 'hidden',
     fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
     bgcolor: '#edf2ff',
     backgroundImage:
@@ -454,8 +444,7 @@ const pageStyles: Record<string, SxProps<Theme>> = {
   },
   main: {
     flex: 1,
-    minHeight: 0,
-    height: '100%',
+    minHeight: 'auto',
     display: 'flex',
     alignItems: 'stretch',
     justifyContent: 'stretch',
@@ -463,33 +452,33 @@ const pageStyles: Record<string, SxProps<Theme>> = {
   contentGrid: {
     width: '100%',
     flex: 1,
-    height: '100%',
+    maxWidth: 1680,
+    mx: 'auto',
     display: 'grid',
-    gridTemplateColumns: { xs: '1fr', lg: '1.2fr 0.92fr' },
-    minHeight: 0,
-    alignItems: 'stretch',
-    overflow: 'hidden',
+    gridTemplateColumns: { xs: '1fr', xl: 'minmax(0, 1.12fr) minmax(360px, 0.88fr)' },
+    alignItems: { xs: 'start', xl: 'stretch' },
   },
   leftPane: {
-    minHeight: 0,
-    height: '100%',
-    p: { xs: 3, md: 4.75, lg: 5.5 },
+    order: { xs: 2, xl: 1 },
+    minHeight: 'auto',
+    p: { xs: 2.5, sm: 3, md: 4, xl: 5.5 },
     bgcolor: 'rgba(246, 249, 255, 0.72)',
     backgroundImage:
       'radial-gradient(circle at 18% 24%, rgba(89, 130, 230, 0.12), transparent 26%), linear-gradient(180deg, rgba(255, 255, 255, 0.54) 0%, rgba(245, 248, 255, 0.78) 100%)',
     display: 'flex',
     flexDirection: 'column',
-    justifyContent: 'space-between',
-    overflow: 'hidden',
+    justifyContent: 'flex-start',
+    overflow: 'visible',
   },
   heroTitle: {
-    mt: { xs: 3.1, md: 4.6 },
+    mt: { xs: 2.25, sm: 3.1, md: 4.6 },
     color: '#252f5a',
-    fontSize: { xs: 45, md: 74 / 1.1, lg: 76 / 1.1 },
+    fontSize: { xs: 31, sm: 40, md: 54, lg: 66 / 1.08, xl: 76 / 1.1 },
     lineHeight: 1.02,
     fontWeight: 700,
     letterSpacing: '-0.026em',
     fontFamily: '"Poppins", Inter, "Segoe UI", sans-serif',
+    textWrap: 'balance',
   },
   heroTitleAccent: {
     color: '#1b5ad6',
@@ -497,7 +486,8 @@ const pageStyles: Record<string, SxProps<Theme>> = {
     fontWeight: 700,
   },
   featurePanel: {
-    mt: { xs: 5, md: 4.5 },
+    mt: { xs: 3, sm: 4, md: 4.5 },
+    width: '100%',
     maxWidth: 560,
     p: { xs: 2.9, md: 3.3 },
     borderRadius: 2.2,
@@ -524,7 +514,7 @@ const pageStyles: Record<string, SxProps<Theme>> = {
     color: '#677695',
     fontSize: { xs: 14.25, md: 15.25 },
     lineHeight: 1.65,
-    maxWidth: 420,
+    maxWidth: '100%',
   },
   featureFadeIn: {
     opacity: 1,
@@ -563,13 +553,13 @@ const pageStyles: Record<string, SxProps<Theme>> = {
     },
   },
   rightPane: {
-    p: { xs: 3, md: 4.5, lg: 5.5 },
-    minHeight: 0,
-    height: '100%',
+    order: { xs: 1, xl: 2 },
+    p: { xs: 2.5, sm: 3, md: 4, xl: 5.5 },
+    minHeight: 'auto',
     display: 'flex',
-    alignItems: 'center',
+    alignItems: { xs: 'stretch', md: 'center' },
     justifyContent: 'center',
-    overflow: 'hidden',
+    overflow: 'visible',
     background:
       'linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(250, 252, 255, 0.96) 100%)',
   },
@@ -580,22 +570,24 @@ const pageStyles: Record<string, SxProps<Theme>> = {
     border: '1px solid rgba(225, 232, 248, 0.92)',
     boxShadow: '0 24px 54px rgba(40, 61, 112, 0.10)',
     bgcolor: 'rgba(255, 255, 255, 0.92)',
-    px: { xs: 2.7, md: 4.2 },
-    py: { xs: 3, md: 3.5 },
+    mx: 'auto',
+    px: { xs: 2.2, sm: 2.7, md: 4.2 },
+    py: { xs: 2.5, sm: 3, md: 3.5 },
     backdropFilter: 'blur(8px)',
   },
   formTitle: {
     color: '#252f5a',
     fontFamily: '"Poppins", Inter, "Segoe UI", sans-serif',
-    fontSize: { xs: 34 / 1.1, md: 51 / 1.45 },
+    fontSize: { xs: 28, sm: 32, md: 51 / 1.45 },
     lineHeight: 1.15,
     fontWeight: 700,
     letterSpacing: '-0.01em',
+    textWrap: 'balance',
   },
   formSubtitle: {
     mt: 0.55,
     color: '#7380a0',
-    fontSize: { xs: 15, md: 16.5 },
+    fontSize: { xs: 14, md: 16.5 },
     lineHeight: 1.5,
   },
   oauthButton: {
@@ -667,7 +659,7 @@ const textFieldStyles = {
     minHeight: 46,
     fontSize: 13.5,
     '& input': {
-      px: 1.45,
+      px: { xs: 1.15, sm: 1.45 },
       py: 1.2,
     },
     '& fieldset': {

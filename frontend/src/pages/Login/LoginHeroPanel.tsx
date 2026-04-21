@@ -6,7 +6,7 @@ import { pageStyles } from './LoginPage.styles';
 export function LoginHeroPanel() {
   return (
     <Box sx={pageStyles.leftPane}>
-      <Stack spacing={3.25} sx={{ maxWidth: 540 }}>
+      <Stack spacing={{ xs: 2.5, md: 3.25 }} sx={{ width: '100%', maxWidth: 540 }}>
         <Box sx={pageStyles.pill}>State of Flow</Box>
 
         <Typography sx={pageStyles.leftTitle}>
@@ -15,7 +15,7 @@ export function LoginHeroPanel() {
           into clear velocity.
         </Typography>
 
-        <Box sx={{ mt: { xs: 4, md: 6 } }}>
+        <Box sx={{ mt: { xs: 1, sm: 2, md: 4, xl: 6 } }}>
           <AuthFeatureSlider
             eyebrow="Stay In Motion"
             slides={loginFeatureSlides}

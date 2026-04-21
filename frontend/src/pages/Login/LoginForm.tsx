@@ -232,176 +232,185 @@ export function LoginForm({
   return (
     <Box sx={pageStyles.rightPane}>
       <Box sx={pageStyles.formCard}>
-      <ExternalAuthLoadingState open={isExternalAuthStarting} provider={pendingExternalProvider} />
-      <Box component="form" onSubmit={handleSubmit} sx={{ width: '100%', maxWidth: 390 }}>
-        <Stack spacing={2.1}>
-          <Box>
-            <Typography sx={pageStyles.formTitle}>Welcome Back</Typography>
-            <Typography sx={pageStyles.formSubtitle}>
-              Resume your journey towards mastery.
-            </Typography>
-          </Box>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
-            <Button
-              type="button"
-              variant="outlined"
-              fullWidth
-              startIcon={isExternalAuthStarting && pendingExternalProvider === 'google'
-                ? <CircularProgress size={18} thickness={4.5} color="inherit" />
-                : <GoogleIcon sx={{ fontSize: 20 }} />}
-              onClick={() => handleSocialSignIn('google')}
-              sx={pageStyles.oauthButton}
-              disabled={isExternalAuthStarting || externalProviders.google === false}
-            >
-              {pendingExternalProvider === 'google' ? 'Connecting...' : 'Google'}
-            </Button>
-            <Button
-              type="button"
-              variant="outlined"
-              fullWidth
-              startIcon={isExternalAuthStarting && pendingExternalProvider === 'github'
-                ? <CircularProgress size={18} thickness={4.5} color="inherit" />
-                : <GitHubIcon sx={{ fontSize: 20 }} />}
-              onClick={() => handleSocialSignIn('github')}
-              sx={pageStyles.oauthButton}
-              disabled={isExternalAuthStarting || externalProviders.github === false}
-            >
-              {pendingExternalProvider === 'github'
-                ? 'Connecting...'
-                : externalProviders.github === false
-                  ? 'GitHub Unavailable'
-                  : 'GitHub'}
-            </Button>
-          </Stack>
-
-          <Stack direction="row" alignItems="center" spacing={1.1} sx={{ mt: 0.3 }}>
-            <Box sx={pageStyles.dividerLine} />
-            <Typography sx={pageStyles.dividerText}>OR WITH EMAIL</Typography>
-            <Box sx={pageStyles.dividerLine} />
-          </Stack>
-
-          {flashMessage ? (
-            <Alert severity={flashMessage.severity} onClose={() => setFlashMessage(null)}>
-              {flashMessage.message}
-            </Alert>
-          ) : null}
-          {authServiceStatus === 'checking' ? (
-            <Alert severity="info">
-              Starting the sign-in service...
-            </Alert>
-          ) : null}
-          {errorMessage ? (
-            <Alert
-              severity="error"
-              action={showSignupAction ? (
-                <Button
-                  color="inherit"
-                  size="small"
-                  onClick={() => navigate('/signup', { state: { prefillEmail: email.trim() } })}
-                  sx={{ fontWeight: 700, textTransform: 'none' }}
-                >
-                  Sign up
-                </Button>
-              ) : undefined}
-            >
-              {errorMessage}
-            </Alert>
-          ) : null}
-
-          <Box sx={{ mt: 0.2 }}>
-            <Typography component="label" htmlFor="login-email" sx={pageStyles.fieldLabel}>
-              Email Address
-            </Typography>
-            <TextField
-              id="login-email"
-              placeholder="name@company.com"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              error={Boolean(emailError) && errorMessage !== null}
-              helperText={errorMessage !== null ? emailError : undefined}
-              disabled={isExternalAuthStarting}
-              fullWidth
-              sx={textFieldStyles}
-            />
-          </Box>
-
-          <Box>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.75 }}>
-              <Typography component="label" htmlFor="login-password" sx={pageStyles.fieldLabel}>
-                Password
+        <ExternalAuthLoadingState open={isExternalAuthStarting} provider={pendingExternalProvider} />
+        <Box component="form" onSubmit={handleSubmit} sx={{ width: '100%', maxWidth: 390, mx: 'auto' }}>
+          <Stack spacing={2.1}>
+            <Box>
+              <Typography sx={pageStyles.formTitle}>Welcome Back</Typography>
+              <Typography sx={pageStyles.formSubtitle}>
+                Resume your journey towards mastery.
               </Typography>
+            </Box>
+
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
+              <Button
+                type="button"
+                variant="outlined"
+                fullWidth
+                startIcon={isExternalAuthStarting && pendingExternalProvider === 'google'
+                  ? <CircularProgress size={18} thickness={4.5} color="inherit" />
+                  : <GoogleIcon sx={{ fontSize: 20 }} />}
+                onClick={() => handleSocialSignIn('google')}
+                sx={pageStyles.oauthButton}
+                disabled={isExternalAuthStarting || externalProviders.google === false}
+              >
+                {pendingExternalProvider === 'google' ? 'Connecting...' : 'Google'}
+              </Button>
+              <Button
+                type="button"
+                variant="outlined"
+                fullWidth
+                startIcon={isExternalAuthStarting && pendingExternalProvider === 'github'
+                  ? <CircularProgress size={18} thickness={4.5} color="inherit" />
+                  : <GitHubIcon sx={{ fontSize: 20 }} />}
+                onClick={() => handleSocialSignIn('github')}
+                sx={pageStyles.oauthButton}
+                disabled={isExternalAuthStarting || externalProviders.github === false}
+              >
+                {pendingExternalProvider === 'github'
+                  ? 'Connecting...'
+                  : externalProviders.github === false
+                    ? 'GitHub Unavailable'
+                    : 'GitHub'}
+              </Button>
+            </Stack>
+
+            <Stack direction="row" alignItems="center" spacing={1.1} sx={{ mt: 0.3 }}>
+              <Box sx={pageStyles.dividerLine} />
+              <Typography sx={pageStyles.dividerText}>OR WITH EMAIL</Typography>
+              <Box sx={pageStyles.dividerLine} />
+            </Stack>
+
+            {flashMessage ? (
+              <Alert severity={flashMessage.severity} onClose={() => setFlashMessage(null)}>
+                {flashMessage.message}
+              </Alert>
+            ) : null}
+            {authServiceStatus === 'checking' ? (
+              <Alert severity="info">
+                Starting the sign-in service...
+              </Alert>
+            ) : null}
+            {errorMessage ? (
+              <Alert
+                severity="error"
+                action={showSignupAction ? (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => navigate('/signup', { state: { prefillEmail: email.trim() } })}
+                    sx={{ fontWeight: 700, textTransform: 'none' }}
+                  >
+                    Sign up
+                  </Button>
+                ) : undefined}
+              >
+                {errorMessage}
+              </Alert>
+            ) : null}
+
+            <Box sx={{ mt: 0.2 }}>
+              <Typography component="label" htmlFor="login-email" sx={pageStyles.fieldLabel}>
+                Email Address
+              </Typography>
+              <TextField
+                id="login-email"
+                placeholder="name@company.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                error={Boolean(emailError) && errorMessage !== null}
+                helperText={errorMessage !== null ? emailError : undefined}
+                disabled={isExternalAuthStarting}
+                fullWidth
+                sx={textFieldStyles}
+              />
+            </Box>
+
+            <Box>
+              <Box
+                sx={{
+                  display: 'flex',
+                  flexDirection: { xs: 'column', sm: 'row' },
+                  justifyContent: 'space-between',
+                  alignItems: { xs: 'flex-start', sm: 'center' },
+                  gap: { xs: 0.6, sm: 0 },
+                  mb: 0.75,
+                }}
+              >
+                <Typography component="label" htmlFor="login-password" sx={pageStyles.fieldLabel}>
+                  Password
+                </Typography>
+                <Link
+                  component={RouterLink}
+                  to="/forgot-password"
+                  underline="hover"
+                  sx={pageStyles.forgotLink}
+                >
+                  Forgot password?
+                </Link>
+              </Box>
+              <TextField
+                id="login-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                type={showPassword ? 'text' : 'password'}
+                error={Boolean(passwordError) && errorMessage !== null}
+                helperText={errorMessage !== null ? passwordError : undefined}
+                disabled={isExternalAuthStarting}
+                fullWidth
+                sx={textFieldStyles}
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowPassword((current) => !current)}
+                        edge="end"
+                        disabled={isExternalAuthStarting}
+                      >
+                        {showPassword ? <VisibilityOffOutlinedIcon /> : <VisibilityOutlinedIcon />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
+            </Box>
+
+            <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: -0.15 }}>
+              <Checkbox
+                checked={rememberMe}
+                onChange={(event) => setRememberMe(event.target.checked)}
+                disabled={isExternalAuthStarting}
+                sx={{ color: '#b7c0d5', p: 0.5 }}
+              />
+              <Typography sx={pageStyles.rememberLabel}>
+                Stay logged in for 30 days
+              </Typography>
+            </Stack>
+
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={isSubmitDisabled}
+              sx={pageStyles.submitButton}
+            >
+              {isSubmitting || isAuthServiceChecking ? <CircularProgress size={22} sx={{ color: '#fff' }} /> : 'LOG IN'}
+            </Button>
+
+            <Typography sx={pageStyles.signupPrompt}>
+              Don&apos;t have an account?{' '}
               <Link
                 component={RouterLink}
-                to="/forgot-password"
+                to="/signup"
                 underline="hover"
-                sx={pageStyles.forgotLink}
+                sx={pageStyles.signupLink}
               >
-                Forgot password?
+                Sign Up
               </Link>
-            </Box>
-            <TextField
-              id="login-password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              type={showPassword ? 'text' : 'password'}
-              error={Boolean(passwordError) && errorMessage !== null}
-              helperText={errorMessage !== null ? passwordError : undefined}
-              disabled={isExternalAuthStarting}
-              fullWidth
-              sx={textFieldStyles}
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword((current) => !current)}
-                      edge="end"
-                      disabled={isExternalAuthStarting}
-                    >
-                      {showPassword ? <VisibilityOffOutlinedIcon /> : <VisibilityOutlinedIcon />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
-            />
-          </Box>
-
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: -0.15 }}>
-            <Checkbox
-              checked={rememberMe}
-              onChange={(event) => setRememberMe(event.target.checked)}
-              disabled={isExternalAuthStarting}
-              sx={{ color: '#b7c0d5', p: 0.5 }}
-            />
-            <Typography sx={pageStyles.rememberLabel}>
-              Stay logged in for 30 days
             </Typography>
           </Stack>
-
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={isSubmitDisabled}
-            sx={pageStyles.submitButton}
-          >
-            {isSubmitting || isAuthServiceChecking ? <CircularProgress size={22} sx={{ color: '#fff' }} /> : 'LOG IN'}
-          </Button>
-
-          <Typography sx={pageStyles.signupPrompt}>
-            Don&apos;t have an account?{' '}
-            <Link
-              component={RouterLink}
-              to="/signup"
-              underline="hover"
-              sx={pageStyles.signupLink}
-            >
-              Sign Up
-            </Link>
-          </Typography>
-        </Stack>
-      </Box>
+        </Box>
       </Box>
     </Box>
   );

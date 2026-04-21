@@ -17,9 +17,9 @@ public sealed class JwtService(IConfiguration configuration)
     public string GenerateToken(ApplicationUser user, IList<string> roles, DateTime? expiresAtUtc)
     {
         var email = user.Email ?? throw new InvalidOperationException("JWT email is missing.");
-        var key = GetRequiredValue("Jwt:Key", "JWT signing key is missing.");
-        var issuer = GetRequiredValue("Jwt:Issuer", "JWT issuer is missing.");
-        var audience = GetRequiredValue("Jwt:Audience", "JWT audience is missing.");
+        var key = JwtConfigurationResolver.ResolveSigningKey(configuration);
+        var issuer = JwtConfigurationResolver.ResolveIssuer(configuration);
+        var audience = JwtConfigurationResolver.ResolveAudience(configuration);
         var expiresInMinutes = int.TryParse(configuration["Jwt:ExpiresInMinutes"], out var parsedMinutes)
             ? parsedMinutes
             : 60;
@@ -49,16 +49,5 @@ public sealed class JwtService(IConfiguration configuration)
                 SecurityAlgorithms.HmacSha256));
 
         return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    private string GetRequiredValue(string key, string errorMessage)
-    {
-        var value = configuration[key];
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            return value.Trim();
-        }
-
-        throw new InvalidOperationException(errorMessage);
     }
 }

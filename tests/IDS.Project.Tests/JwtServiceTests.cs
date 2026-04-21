@@ -38,4 +38,31 @@ public sealed class JwtServiceTests
         Assert.Contains(parsedToken.Claims, claim => claim.Type == ClaimTypes.Role && claim.Value == "Admin");
         Assert.Contains(parsedToken.Claims, claim => claim.Type == ClaimTypes.Role && claim.Value == "User");
     }
+
+    [Fact]
+    public void GenerateToken_UsesBackendAndFrontendBaseUrls_WhenIssuerAndAudienceAreNotExplicitlyConfigured()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Key"] = "0123456789abcdef0123456789abcdef",
+                ["Backend:BaseUrl"] = "https://localhost:5202",
+                ["Frontend:BaseUrl"] = "http://localhost:5173"
+            })
+            .Build();
+
+        var service = new JwtService(configuration);
+        var user = new ApplicationUser
+        {
+            Id = "user-456",
+            Email = "fallback@example.com",
+            FullName = "Fallback User"
+        };
+
+        var token = service.GenerateToken(user, ["Member"]);
+        var parsedToken = new JwtSecurityTokenHandler().ReadJwtToken(token);
+
+        Assert.Equal("https://localhost:5202", parsedToken.Issuer);
+        Assert.Contains(parsedToken.Audiences, audience => audience == "http://localhost:5173");
+    }
 }

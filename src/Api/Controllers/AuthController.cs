@@ -23,6 +23,7 @@ public sealed partial class AuthController(
     SignInManager<ApplicationUser> signInManager,
     IAuthenticationSchemeProvider authenticationSchemeProvider,
     JwtService jwtService,
+    JwtConfigurationStatus jwtConfigurationStatus,
     IPasswordResetEmailService passwordResetEmailService,
     IMemoryCache cache,
     IConfiguration configuration,
@@ -41,6 +42,12 @@ public sealed partial class AuthController(
         [FromBody] RegisterRequestDto request,
         CancellationToken cancellationToken)
     {
+        if (!jwtConfigurationStatus.IsConfigured)
+        {
+            logger.LogWarning("Registration requested while JWT configuration is incomplete. Missing: {MissingSettings}", string.Join(", ", jwtConfigurationStatus.MissingSettings));
+            return JwtConfigurationProblem();
+        }
+
         var result = await authService.RegisterAsync(request, cancellationToken);
         if (!result.Succeeded || result.Account is null)
         {
@@ -84,6 +91,12 @@ public sealed partial class AuthController(
         [FromBody] LoginRequestDto request,
         CancellationToken cancellationToken)
     {
+        if (!jwtConfigurationStatus.IsConfigured)
+        {
+            logger.LogWarning("Login requested while JWT configuration is incomplete. Missing: {MissingSettings}", string.Join(", ", jwtConfigurationStatus.MissingSettings));
+            return JwtConfigurationProblem();
+        }
+
         var result = await authService.LoginAsync(request, cancellationToken);
         if (!result.Succeeded || result.Session is null)
         {
@@ -273,8 +286,8 @@ public sealed partial class AuthController(
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         return Ok(new ExternalProvidersResponseDto(
-            configuredSchemes.Contains(GoogleScheme),
-            configuredSchemes.Contains(GitHubScheme)));
+            IsExternalProviderAvailable(configuredSchemes, GoogleScheme),
+            IsExternalProviderAvailable(configuredSchemes, GitHubScheme)));
     }
 
     [HttpGet("external/google/start")]

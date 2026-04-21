@@ -142,7 +142,7 @@ function pause(durationMs: number) {
 
 // Styled components
 const PageShell = styled.div`
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding-inline: 16px;

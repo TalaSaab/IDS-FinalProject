@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Box } from '@mui/material';
 import { useLocation } from 'react-router-dom';
 import { AuthHeader } from '../../components/auth/AuthHeader';
@@ -16,16 +15,6 @@ interface LoginLocationState {
 export function LoginPage() {
   const location = useLocation();
   const locationState = (location.state as LoginLocationState | null) ?? null;
-
-  useEffect(() => {
-    const { body } = document;
-    const previousOverflow = body.style.overflow;
-    body.style.overflow = 'hidden';
-
-    return () => {
-      body.style.overflow = previousOverflow;
-    };
-  }, []);
 
   return (
     <Box sx={pageStyles.root}>

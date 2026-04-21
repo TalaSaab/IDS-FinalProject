@@ -11,9 +11,9 @@ public sealed class JwtTokenGenerator(IConfiguration configuration) : IJwtTokenG
 {
     public string GenerateToken(string userId, string email, string fullName, IEnumerable<string> roles, DateTime expiresAtUtc)
     {
-        var key = GetRequiredValue("Jwt:Key", "JWT signing key is missing.");
-        var issuer = GetRequiredValue("Jwt:Issuer", "JWT issuer is missing.");
-        var audience = GetRequiredValue("Jwt:Audience", "JWT audience is missing.");
+        var key = JwtConfigurationResolver.ResolveSigningKey(configuration);
+        var issuer = JwtConfigurationResolver.ResolveIssuer(configuration);
+        var audience = JwtConfigurationResolver.ResolveAudience(configuration);
 
         var claims = new List<Claim>
         {
@@ -38,16 +38,5 @@ public sealed class JwtTokenGenerator(IConfiguration configuration) : IJwtTokenG
             signingCredentials: signingCredentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    private string GetRequiredValue(string key, string errorMessage)
-    {
-        var value = configuration[key];
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            return value.Trim();
-        }
-
-        throw new InvalidOperationException(errorMessage);
     }
 }

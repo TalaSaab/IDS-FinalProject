@@ -36,7 +36,7 @@ const ShellRoot = styled(Box)(({ theme }) => ({
   minHeight: '100vh',
   backgroundColor: theme.palette.background.default,
   position: 'relative',
-  overflow: 'hidden',
+  overflowX: 'hidden',
   '&::before': {
     content: '""',
     position: 'fixed',
@@ -333,7 +333,17 @@ export function AppShell({ children }: PropsWithChildren) {
             </HeaderActions>
           </HeaderToolbar>
         </ShellHeader>
-        <Box component="main" sx={{ p: { xs: 2.5, md: 4 }, paddingInline: 0, maxWidth: 1600 }}>
+        <Box
+          component="main"
+          sx={{
+            width: '100%',
+            maxWidth: 1600,
+            mx: 'auto',
+            px: { xs: 2, sm: 2.5, md: 4 },
+            py: { xs: 2.5, md: 4 },
+            minWidth: 0,
+          }}
+        >
           {children}
         </Box>
       </ShellContent>

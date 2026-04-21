@@ -51,9 +51,8 @@ public static class ServiceCollectionExtensions
             options.TokenLifespan = TimeSpan.FromMinutes(resetTokenLifetimeMinutes);
         });
 
-        var key = ResolveRequiredValue(configuration, "Jwt:Key", "JWT signing key is missing.");
-        var issuer = ResolveRequiredValue(configuration, "Jwt:Issuer", "JWT issuer is missing.");
-        var audience = ResolveRequiredValue(configuration, "Jwt:Audience", "JWT audience is missing.");
+        var jwtConfigurationStatus = JwtConfigurationStatus.FromConfiguration(configuration);
+        services.AddSingleton(jwtConfigurationStatus);
 
         var authenticationBuilder = services
             .AddAuthentication(options =>
@@ -62,7 +61,22 @@ public static class ServiceCollectionExtensions
                 options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
                 options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
             })
-            .AddJwtBearer(options =>
+            .AddCookie(IdentityConstants.ExternalScheme, options =>
+            {
+                options.Cookie.Name = "ids.external.auth";
+                options.Cookie.HttpOnly = true;
+                options.Cookie.SameSite = SameSiteMode.None;
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
+            });
+
+        if (jwtConfigurationStatus.IsConfigured)
+        {
+            var key = JwtConfigurationResolver.ResolveSigningKey(configuration);
+            var issuer = JwtConfigurationResolver.ResolveIssuer(configuration);
+            var audience = JwtConfigurationResolver.ResolveAudience(configuration);
+
+            authenticationBuilder.AddJwtBearer(options =>
             {
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
@@ -74,15 +88,14 @@ public static class ServiceCollectionExtensions
                     ValidAudience = audience,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key))
                 };
-            })
-            .AddCookie(IdentityConstants.ExternalScheme, options =>
-            {
-                options.Cookie.Name = "ids.external.auth";
-                options.Cookie.HttpOnly = true;
-                options.Cookie.SameSite = SameSiteMode.None;
-                options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-                options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
             });
+        }
+        else
+        {
+            authenticationBuilder.AddScheme<AuthenticationSchemeOptions, UnconfiguredJwtBearerAuthenticationHandler>(
+                JwtBearerDefaults.AuthenticationScheme,
+                _ => { });
+        }
 
         ConfigureGoogleOAuth(authenticationBuilder, configuration);
         ConfigureGitHubOAuth(authenticationBuilder, configuration);

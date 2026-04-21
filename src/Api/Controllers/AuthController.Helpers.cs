@@ -64,6 +64,21 @@ public sealed partial class AuthController
                 frontendOrigin: frontendOrigin));
         }
 
+        if (!jwtConfigurationStatus.IsConfigured)
+        {
+            logger.LogWarning(
+                "External sign-in completion blocked because JWT configuration is incomplete. Provider: {Provider}. Flow: {Flow}. Missing: {MissingSettings}",
+                expectedProvider ?? "Any",
+                normalizedFlow,
+                string.Join(", ", jwtConfigurationStatus.MissingSettings));
+
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "External sign-in is temporarily unavailable. Contact your administrator.",
+                frontendOrigin: frontendOrigin));
+        }
+
         var result = await HttpContext.AuthenticateAsync(IdentityConstants.ExternalScheme);
         if (!result.Succeeded || result.Principal is null)
         {
@@ -348,6 +363,28 @@ public sealed partial class AuthController
 
     private static string GetOAuthTicketCacheKey(string ticket) => $"{OAuthTicketCachePrefix}{ticket.Trim()}";
 
+    private ObjectResult JwtConfigurationProblem()
+    {
+        var detail = string.IsNullOrWhiteSpace(jwtConfigurationStatus.ErrorMessage)
+            ? "JWT authentication is not configured."
+            : jwtConfigurationStatus.ErrorMessage;
+
+        return Problem(
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            title: "Authentication unavailable",
+            detail: detail);
+    }
+
+    private bool IsExternalProviderAvailable(ISet<string> configuredSchemes, string scheme)
+    {
+        if (!jwtConfigurationStatus.IsConfigured)
+        {
+            return false;
+        }
+
+        return configuredSchemes.Contains(scheme);
+    }
+
     private bool IsExternalProviderConfigured(string scheme)
     {
         return authenticationSchemeProvider.GetSchemeAsync(scheme).GetAwaiter().GetResult() is not null;
@@ -360,6 +397,21 @@ public sealed partial class AuthController
         string completionActionName,
         string? frontendOrigin)
     {
+        if (!jwtConfigurationStatus.IsConfigured)
+        {
+            logger.LogWarning(
+                "{Provider} sign-in requested for flow {Flow}, but JWT configuration is incomplete. Missing: {MissingSettings}",
+                providerLabel,
+                normalizedFlow,
+                string.Join(", ", jwtConfigurationStatus.MissingSettings));
+
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "External sign-in is temporarily unavailable. Contact your administrator.",
+                frontendOrigin: frontendOrigin));
+        }
+
         if (!IsExternalProviderConfigured(scheme))
         {
             logger.LogWarning(
