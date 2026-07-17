@@ -13,4 +13,5 @@ public sealed record WorkloadMemberDto(
     decimal TotalEffortHours,
     double TotalWeight,
     double CapacityPercentage,
-    WorkloadStatus Status);
+    WorkloadStatus Status,
+    DateOnly? LastTaskDueDate);

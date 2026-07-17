@@ -33,6 +33,7 @@ export interface WorkloadCardModel {
   totalWeight: number;
   capacityPercentage: number;
   status: WorkloadStatus;
+  lastTaskDueDate?: string | null;
 }
 
 export interface WorkloadSummaryModel {

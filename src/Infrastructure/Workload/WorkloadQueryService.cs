@@ -48,7 +48,7 @@ public sealed class WorkloadQueryService(
         var members = await QueryMembersAsync(allowedTeamIds, search, cancellationToken);
         var memberIds = members.Select(member => member.Id).ToArray();
 
-        var tasks = await QueryTasksAsync(memberIds, rangeStart, rangeEnd, false, cancellationToken);
+        var tasks = await QueryTasksAsync(memberIds, rangeStart, rangeEnd, true, cancellationToken);
         var tasksByMemberId = tasks.GroupBy(task => task.AssignedMemberId).ToDictionary(group => group.Key, group => group.ToArray());
 
         var memberDtos = members
@@ -281,8 +281,10 @@ public sealed class WorkloadQueryService(
 
     private WorkloadMemberDto ToMemberDto(MemberProjection member, IReadOnlyCollection<TaskItem> tasks)
     {
-        var totalEffortHours = tasks.Sum(task => task.EstimatedEffortHours);
-        var totalWeight = tasks.Sum(task => task.CalculatedWeight);
+        var activeTasks = tasks.Where(task => task.Status != DomainTaskStatus.Done).ToArray();
+        var totalEffortHours = activeTasks.Sum(task => task.EstimatedEffortHours);
+        var totalWeight = activeTasks.Sum(task => task.CalculatedWeight);
+        DateOnly? lastTaskDueDate = tasks.Count == 0 ? null : tasks.Max(task => task.DueDate);
         var capacityPercentage = totalWeight <= 0
             ? 0
             : Math.Round((totalWeight / MemberCapacityThreshold) * 100, 1);
@@ -294,11 +296,12 @@ public sealed class WorkloadQueryService(
             member.JobTitle,
             member.Specialization,
             member.TeamName,
-            tasks.Count,
+            activeTasks.Length,
             totalEffortHours,
             Math.Round(totalWeight, 1),
             capacityPercentage,
-            workloadCalculator.ResolveStatus(totalWeight));
+            workloadCalculator.ResolveStatus(totalWeight),
+            lastTaskDueDate);
     }
 
     private static WorkloadMemberDto[] ApplySort(WorkloadMemberDto[] members, string? sortBy)

@@ -1,4 +1,7 @@
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import PersonAddAltOutlinedIcon from '@mui/icons-material/PersonAddAltOutlined';
 import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined';
 import ViewModuleRoundedIcon from '@mui/icons-material/ViewModuleRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
@@ -8,8 +11,13 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Grid,
   InputAdornment,
+  IconButton,
   MenuItem,
   Paper,
   Stack,
@@ -19,7 +27,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { WorkloadInsightsSection } from './WorkloadInsightsSection';
 import { WorkloadCard } from './WorkloadCard';
 import type { TaskSpecialization, WorkloadPeriod, WorkloadSort, WorkloadSummaryModel } from '../../types/domain';
 import { appColors, getOverloadedMetricColors, getWorkloadWeightMetricColors, workloadMetricColors } from '../../theme/theme';
@@ -69,6 +77,8 @@ const controlFieldSx = {
   },
 } as const;
 
+const memberCapacityThreshold = 25;
+
 const filterChipStyles = {
   Available: {
     bg: '#edf8f2',
@@ -114,7 +124,7 @@ function getSummaryCards(data: WorkloadSummaryModel) {
     },
     {
       label: 'Effort Hours',
-      value: `${data.totalEffortHours}h`,
+      value: `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(data.totalEffortHours)}h`,
       accent: workloadMetricColors.effortHours,
       background: '#fdfefe',
       borderColor: '#d8e4fb',
@@ -136,6 +146,31 @@ function getSummaryCards(data: WorkloadSummaryModel) {
   ];
 }
 
+function buildSummaryData(
+  sourceMembers: WorkloadSummaryModel['members'],
+  baseData: Pick<WorkloadSummaryModel, 'startDate' | 'endDate' | 'teams'>,
+): WorkloadSummaryModel {
+  const totalTeamMembers = sourceMembers.length;
+  const totalTasks = sourceMembers.reduce((sum, member) => sum + member.totalTasks, 0);
+  const totalEffortHours = sourceMembers.reduce((sum, member) => sum + member.totalEffortHours, 0);
+  const totalWeight = sourceMembers.reduce((sum, member) => sum + member.totalWeight, 0);
+  const overloadedMembers = sourceMembers.filter((member) => member.status === 'Overloaded').length;
+  const capacityPercentage = totalTeamMembers === 0
+    ? 0
+    : Math.round((totalWeight / (totalTeamMembers * memberCapacityThreshold)) * 1000) / 10;
+
+  return {
+    ...baseData,
+    totalTeamMembers,
+    totalTasks,
+    totalEffortHours,
+    totalWeight,
+    capacityPercentage,
+    overloadedMembers,
+    members: sourceMembers,
+  };
+}
+
 export function WorkloadOverview({
   data,
   error,
@@ -155,6 +190,7 @@ export function WorkloadOverview({
 }: WorkloadOverviewProps) {
   const [statusFilter, setStatusFilter] = useState<WorkloadStatusFilter>('All');
   const [roleFilter, setRoleFilter] = useState<WorkloadRoleFilter>('All');
+  const [addTeamMemberDialogOpen, setAddTeamMemberDialogOpen] = useState(false);
   const roleOptions = useMemo(
     () =>
       assignmentSpecializations.filter((specialization) =>
@@ -162,22 +198,28 @@ export function WorkloadOverview({
       ),
     [data],
   );
+  const roleFilteredMembers = useMemo(() => {
+    if (!data) {
+      return [];
+    }
+
+    return data.members.filter((member) => roleFilter === 'All' || member.specialization === roleFilter);
+  }, [data, roleFilter]);
   const visibleMembers = useMemo(() => {
     if (!data) {
       return [];
     }
 
     const normalizedSearch = search.trim().toLowerCase();
-    const filteredMembers = data.members.filter((member) => {
+    const filteredMembers = roleFilteredMembers.filter((member) => {
       const matchesStatus = statusFilter === 'All' || member.status === statusFilter;
-      const matchesRole = roleFilter === 'All' || member.specialization === roleFilter;
       const matchesSearch = normalizedSearch.length === 0
         || member.fullName.toLowerCase().includes(normalizedSearch)
         || member.email.toLowerCase().includes(normalizedSearch)
         || member.jobTitle.toLowerCase().includes(normalizedSearch)
         || member.teamName.toLowerCase().includes(normalizedSearch);
 
-      return matchesStatus && matchesRole && matchesSearch;
+      return matchesStatus && matchesSearch;
     });
 
     return [...filteredMembers].sort((left, right) => {
@@ -197,26 +239,278 @@ export function WorkloadOverview({
 
       return left.fullName.localeCompare(right.fullName);
     });
-  }, [data, roleFilter, search, sortBy, statusFilter]);
+  }, [data, roleFilteredMembers, search, sortBy, statusFilter]);
+  const summaryData = useMemo(() => {
+    if (!data) {
+      return null;
+    }
+
+    return buildSummaryData(roleFilteredMembers, {
+      startDate: data.startDate,
+      endDate: data.endDate,
+      teams: data.teams,
+    });
+  }, [data, roleFilteredMembers]);
 
   return (
-    <Stack spacing={3.5}>
+    <Stack spacing={2.25}>
       <Stack
         direction={{ xs: 'column', xl: 'row' }}
         justifyContent="space-between"
         alignItems={{ xs: 'flex-start', xl: 'center' }}
-        spacing={2}
+        spacing={1.25}
       >
         <Box>
           <Typography sx={{ fontSize: 28, lineHeight: 1.08, fontWeight: 700, color: 'text.primary', letterSpacing: '-0.03em' }}>
-            Workload Overview
+            Workload Dashboard
           </Typography>
-          <Typography sx={{ mt: 0.9, color: 'text.secondary' }}>
+          <Typography sx={{ mt: 0.55, color: 'text.secondary' }}>
             Monitor and distribute tasks for your team.
           </Typography>
         </Box>
 
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', md: 'center' }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1} alignItems={{ xs: 'stretch', md: 'center' }}>
+          <Button
+            variant="outlined"
+            startIcon={<AddRoundedIcon />}
+            onClick={() => setAddTeamMemberDialogOpen(true)}
+            sx={{
+              minWidth: 150,
+              minHeight: 42,
+              px: 2.1,
+              fontWeight: 500,
+              bgcolor: '#ffffff',
+              color: appColors.light.primary.main,
+              borderColor: '#C7DAFF',
+              boxShadow: '0 8px 18px rgba(37, 99, 235, 0.10)',
+              '& .MuiButton-startIcon': {
+                color: 'inherit',
+              },
+              '&:hover': {
+                bgcolor: '#F5F9FF',
+                borderColor: '#AFCBFF',
+                boxShadow: '0 10px 22px rgba(37, 99, 235, 0.14)',
+              },
+              '&.Mui-focusVisible': {
+                boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.16), 0 8px 18px rgba(37, 99, 235, 0.10)',
+              },
+              transition: 'background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease',
+            }}
+          >
+            Add Team Member
+          </Button>
+        </Stack>
+      </Stack>
+
+      {error && !data ? <Alert severity="warning">{error}</Alert> : null}
+
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 1.5,
+          gridTemplateColumns: {
+            xs: '1fr',
+            lg: 'minmax(0, 2.6fr) minmax(320px, 1fr)',
+          },
+          gridTemplateRows: {
+            lg: 'auto auto',
+          },
+          alignItems: {
+            xs: 'start',
+            lg: 'stretch',
+          },
+        }}
+      >
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 1.25,
+            minWidth: 0,
+            height: {
+              lg: '100%',
+            },
+          }}
+        >
+          <Box
+            sx={{
+              display: 'grid',
+              gap: 1.25,
+              gridTemplateColumns: {
+                xs: '1fr',
+                sm: 'repeat(2, minmax(0, 1fr))',
+                xl: 'repeat(5, minmax(0, 1fr))',
+              },
+            }}
+          >
+            {(summaryData ? getSummaryCards(summaryData) : getSummaryCards({
+              startDate: '',
+              endDate: '',
+              totalTeamMembers: 0,
+              totalTasks: 0,
+              totalEffortHours: 0,
+              totalWeight: 0,
+              capacityPercentage: 0,
+              overloadedMembers: 0,
+              teams: [],
+              members: [],
+            } as WorkloadSummaryModel)).map((item) => (
+              <Box key={item.label}>
+                <SummaryCard
+                  label={item.label}
+                  value={summaryData ? item.value : '--'}
+                  accent={item.accent}
+                  background={item.background}
+                  borderColor={item.borderColor}
+                />
+              </Box>
+            ))}
+          </Box>
+
+          <WorkloadInsightsSection members={roleFilteredMembers} />
+        </Box>
+
+        <Box
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 0.75,
+            minWidth: 0,
+            height: {
+              lg: '100%',
+            },
+            gridColumn: {
+              lg: 2,
+            },
+            gridRow: {
+              lg: '1 / span 2',
+            },
+          }}
+        >
+          <Paper
+            sx={{
+              px: 1.75,
+              pt: 1.75,
+              pb: 0.7,
+              borderRadius: '16px',
+              bgcolor: appColors.light.background.accent,
+              borderColor: 'divider',
+              boxShadow: 'none',
+              minWidth: 0,
+              flex: {
+                lg: 1,
+              },
+            }}
+          >
+            <Stack spacing={1.15} sx={{ height: '100%' }}>
+            <TextField
+              placeholder="Search team members..."
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+              fullWidth
+              sx={{ ...controlFieldSx }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRoundedIcon sx={{ color: '#7b8ba6', fontSize: 20 }} />
+                  </InputAdornment>
+                ),
+              }}
+            />
+
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1,
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                },
+                alignItems: 'start',
+              }}
+            >
+              <TextField
+                select
+                label="Role"
+                value={roleFilter}
+                onChange={(event) => setRoleFilter(event.target.value as WorkloadRoleFilter)}
+                fullWidth
+                sx={{ ...controlFieldSx, minWidth: 0 }}
+              >
+                <MenuItem value="All">All Roles</MenuItem>
+                {roleOptions.map((specialization) => (
+                  <MenuItem key={specialization} value={specialization}>
+                    {specializationLabel[specialization]}
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <TextField
+                select
+                label="Sort"
+                value={sortBy}
+                onChange={(event) => onSortChange(event.target.value as WorkloadSort)}
+                fullWidth
+                sx={{ ...controlFieldSx, minWidth: 0 }}
+              >
+                <MenuItem value="workload">Highest workload</MenuItem>
+                <MenuItem value="workloadAsc">Lowest workload</MenuItem>
+                <MenuItem value="effort">Effort</MenuItem>
+                <MenuItem value="tasks">Tasks</MenuItem>
+                <MenuItem value="name">Name</MenuItem>
+              </TextField>
+            </Box>
+
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              <LegendChip label="All" selected={statusFilter === 'All'} onClick={() => setStatusFilter('All')} />
+              <LegendChip label="Available" selected={statusFilter === 'Available'} onClick={() => setStatusFilter('Available')} />
+              <LegendChip label="Moderate" selected={statusFilter === 'Moderate'} onClick={() => setStatusFilter('Moderate')} />
+              <LegendChip label="Overloaded" selected={statusFilter === 'Overloaded'} onClick={() => setStatusFilter('Overloaded')} />
+            </Stack>
+
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 'auto' }}>
+              <ToggleButtonGroup
+                size="small"
+                value={viewMode}
+                exclusive
+                onChange={(_, value: 'grid' | 'list' | null) => value && onViewModeChange(value)}
+                sx={{
+                  p: 0.25,
+                  borderRadius: '12px',
+                  bgcolor: '#edf3fb',
+                  border: '1px solid',
+                  borderColor: 'divider',
+                  gap: 0.25,
+                  '& .MuiToggleButtonGroup-grouped': {
+                    border: 'none',
+                    borderRadius: '10px !important',
+                    minWidth: 42,
+                    color: '#6b7890',
+                    transition: 'background-color 180ms ease, color 180ms ease, box-shadow 180ms ease',
+                    '&:hover': {
+                      bgcolor: '#e3ecf8',
+                    },
+                    '&.Mui-selected': {
+                      bgcolor: '#ffffff',
+                      color: '#172033',
+                      boxShadow: '0 4px 10px rgba(15, 23, 42, 0.08)',
+                    },
+                    '&.Mui-selected:hover': {
+                      bgcolor: '#ffffff',
+                    },
+                  },
+                }}
+              >
+                <ToggleButton value="grid" sx={{ px: 1.6 }}>
+                  <ViewModuleRoundedIcon />
+                </ToggleButton>
+                <ToggleButton value="list" sx={{ px: 1.6 }}>
+                  <ViewAgendaOutlinedIcon />
+                </ToggleButton>
+              </ToggleButtonGroup>
+            </Box>
+            </Stack>
+          </Paper>
+
           <Paper
             sx={{
               p: 0.5,
@@ -224,6 +518,7 @@ export function WorkloadOverview({
               bgcolor: appColors.light.background.muted,
               boxShadow: 'none',
               overflow: 'hidden',
+              width: '100%',
             }}
           >
             <ToggleButtonGroup
@@ -231,14 +526,17 @@ export function WorkloadOverview({
               value={period}
               exclusive
               onChange={(_, value: WorkloadPeriod | null) => value && onPeriodChange(value)}
+              fullWidth
               sx={{
                 gap: 0,
                 borderRadius: '12px',
                 overflow: 'hidden',
+                width: '100%',
                 '& .MuiToggleButtonGroup-grouped': {
                   margin: 0,
                   border: 'none',
                   borderRadius: 0,
+                  flex: 1,
                 },
                 '& .MuiToggleButtonGroup-grouped:not(:first-of-type)': {
                   borderLeft: `1px solid ${appColors.light.border.default}`,
@@ -259,11 +557,12 @@ export function WorkloadOverview({
                   value={option.value}
                   sx={{
                     border: 'none',
-                    px: 2.25,
+                    px: 1.75,
                     color: 'text.secondary',
                     fontWeight: 500,
                     textTransform: 'none',
-                    minHeight: 42,
+                    minHeight: 40,
+                    width: '100%',
                     '&.Mui-selected': {
                       bgcolor: appColors.light.background.paper,
                       color: 'text.primary',
@@ -285,191 +584,42 @@ export function WorkloadOverview({
             </ToggleButtonGroup>
           </Paper>
 
-          <Button
-            component={Link}
-            to="/tasks/new"
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            sx={{
-              minWidth: 148,
-              py: 1.4,
-              bgcolor: 'primary.main',
-              fontWeight: 500,
-            }}
-          >
-            Create Task
-          </Button>
-        </Stack>
-      </Stack>
-
-      {period === 'custom' && (
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-          <TextField
-            label="Start Date"
-            type="date"
-            value={customStartDate}
-            onChange={(event) => onCustomStartDateChange(event.target.value)}
-            InputLabelProps={{ shrink: true }}
-            sx={{ width: { xs: '100%', md: 220 } }}
-          />
-          <TextField
-            label="End Date"
-            type="date"
-            value={customEndDate}
-            onChange={(event) => onCustomEndDateChange(event.target.value)}
-            InputLabelProps={{ shrink: true }}
-            sx={{ width: { xs: '100%', md: 220 } }}
-          />
-        </Stack>
-      )}
-
-      {error && !data ? <Alert severity="warning">{error}</Alert> : null}
-
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 2,
-          gridTemplateColumns: {
-            xs: '1fr',
-            sm: 'repeat(2, minmax(0, 1fr))',
-            xl: 'repeat(5, minmax(0, 1fr))',
-          },
-        }}
-      >
-        {(data ? getSummaryCards(data) : getSummaryCards({
-          startDate: '',
-          endDate: '',
-          totalTeamMembers: 0,
-          totalTasks: 0,
-          totalEffortHours: 0,
-          totalWeight: 0,
-          capacityPercentage: 0,
-          overloadedMembers: 0,
-          teams: [],
-          members: [],
-        } as WorkloadSummaryModel)).map((item) => (
-          <Box key={item.label}>
-            <SummaryCard
-              label={item.label}
-              value={data ? item.value : '--'}
-              accent={item.accent}
-              background={item.background}
-              borderColor={item.borderColor}
-            />
-          </Box>
-        ))}
-      </Box>
-
-      <Paper
-        sx={{
-          p: 2.5,
-          borderRadius: '16px',
-          bgcolor: appColors.light.background.accent,
-          borderColor: 'divider',
-          boxShadow: 'none',
-        }}
-      >
-        <Stack spacing={2.1}>
-          <Stack direction={{ xs: 'column', xl: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ xl: 'center' }}>
-            <TextField
-              placeholder="Search team members..."
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              sx={{ ...controlFieldSx, flex: 1, maxWidth: 460 }}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRoundedIcon sx={{ color: '#7b8ba6', fontSize: 20 }} />
-                  </InputAdornment>
-                ),
-              }}
-            />
-
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
-              <TextField
-                select
-                label="Role"
-                value={roleFilter}
-                onChange={(event) => setRoleFilter(event.target.value as WorkloadRoleFilter)}
-                sx={{ ...controlFieldSx, minWidth: 190 }}
-              >
-                <MenuItem value="All">All Roles</MenuItem>
-                {roleOptions.map((specialization) => (
-                  <MenuItem key={specialization} value={specialization}>
-                    {specializationLabel[specialization]}
-                  </MenuItem>
-                ))}
-              </TextField>
-
-              <TextField
-                select
-                label="Sort"
-                value={sortBy}
-                onChange={(event) => onSortChange(event.target.value as WorkloadSort)}
-                sx={{ ...controlFieldSx, minWidth: 180 }}
-              >
-                <MenuItem value="workload">Highest workload</MenuItem>
-                <MenuItem value="workloadAsc">Lowest workload</MenuItem>
-                <MenuItem value="effort">Effort</MenuItem>
-                <MenuItem value="tasks">Tasks</MenuItem>
-                <MenuItem value="name">Name</MenuItem>
-              </TextField>
-            </Stack>
-          </Stack>
-
-          <Stack direction={{ xs: 'column', lg: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', lg: 'center' }} spacing={1.5}>
-            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-              <LegendChip label="All" selected={statusFilter === 'All'} onClick={() => setStatusFilter('All')} />
-              <LegendChip label="Available" selected={statusFilter === 'Available'} onClick={() => setStatusFilter('Available')} />
-              <LegendChip label="Moderate" selected={statusFilter === 'Moderate'} onClick={() => setStatusFilter('Moderate')} />
-              <LegendChip label="Overloaded" selected={statusFilter === 'Overloaded'} onClick={() => setStatusFilter('Overloaded')} />
-            </Stack>
-
-            <ToggleButtonGroup
-              size="small"
-              value={viewMode}
-              exclusive
-              onChange={(_, value: 'grid' | 'list' | null) => value && onViewModeChange(value)}
+          {period === 'custom' && (
+            <Paper
               sx={{
-                p: 0.35,
-                borderRadius: '12px',
-                bgcolor: '#edf3fb',
-                border: '1px solid',
-                borderColor: 'divider',
-                gap: 0.4,
-                '& .MuiToggleButtonGroup-grouped': {
-                  border: 'none',
-                  borderRadius: '10px !important',
-                  minWidth: 42,
-                  color: '#6b7890',
-                  transition: 'background-color 180ms ease, color 180ms ease, box-shadow 180ms ease',
-                  '&:hover': {
-                    bgcolor: '#e3ecf8',
-                  },
-                  '&.Mui-selected': {
-                    bgcolor: '#ffffff',
-                    color: '#172033',
-                    boxShadow: '0 4px 10px rgba(15, 23, 42, 0.08)',
-                  },
-                  '&.Mui-selected:hover': {
-                    bgcolor: '#ffffff',
-                  },
-                },
+                p: 0.5,
+                borderRadius: '14px',
+                bgcolor: appColors.light.background.muted,
+                boxShadow: 'none',
+                overflow: 'hidden',
+                width: '100%',
               }}
             >
-              <ToggleButton value="grid" sx={{ px: 1.6 }}>
-                <ViewModuleRoundedIcon />
-              </ToggleButton>
-              <ToggleButton value="list" sx={{ px: 1.6 }}>
-                <ViewAgendaOutlinedIcon />
-              </ToggleButton>
-            </ToggleButtonGroup>
-          </Stack>
-        </Stack>
-      </Paper>
+              <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25}>
+                <TextField
+                  label="Start Date"
+                  type="date"
+                  value={customStartDate}
+                  onChange={(event) => onCustomStartDateChange(event.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                  sx={{ width: { xs: '100%', md: 220 } }}
+                />
+                <TextField
+                  label="End Date"
+                  type="date"
+                  value={customEndDate}
+                  onChange={(event) => onCustomEndDateChange(event.target.value)}
+                  InputLabelProps={{ shrink: true }}
+                  sx={{ width: { xs: '100%', md: 220 } }}
+                />
+              </Stack>
+            </Paper>
+          )}
+        </Box>
+      </Box>
 
       {isLoading && data ? (
-        <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" alignItems="center" spacing={1}>
           <CircularProgress size={18} />
           <Typography color="text.secondary">Refreshing workload data...</Typography>
         </Stack>
@@ -480,17 +630,17 @@ export function WorkloadOverview({
       ) : null}
 
       {!isLoading && data && visibleMembers.length === 0 ? (
-        <Paper sx={{ p: 4, borderRadius: 3.5, textAlign: 'center' }}>
+        <Paper sx={{ p: 3, borderRadius: 3.5, textAlign: 'center' }}>
           <Typography variant="h6" sx={{ color: 'text.primary', fontWeight: 600 }}>
             No members match the current filters.
           </Typography>
-          <Typography sx={{ mt: 1, color: 'text.secondary' }}>
+          <Typography sx={{ mt: 0.75, color: 'text.secondary' }}>
             Try another role, status, search term, or time range.
           </Typography>
         </Paper>
       ) : null}
 
-      <Grid container spacing={2.5}>
+      <Grid container spacing={1.5}>
         {visibleMembers.map((member) => (
           <Grid key={member.memberId} size={{ xs: 12, xl: viewMode === 'grid' ? 4 : 12 }}>
             <WorkloadCard
@@ -501,7 +651,245 @@ export function WorkloadOverview({
           </Grid>
         ))}
       </Grid>
+
+      <AddTeamMemberDialog
+        open={addTeamMemberDialogOpen}
+        onClose={() => setAddTeamMemberDialogOpen(false)}
+      />
     </Stack>
+  );
+}
+
+interface AddTeamMemberDialogProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+function AddTeamMemberDialog({ open, onClose }: AddTeamMemberDialogProps) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="sm"
+      slotProps={{
+        backdrop: {
+          sx: {
+            backgroundColor: 'rgba(23, 32, 51, 0.28)',
+          },
+        },
+        paper: {
+          sx: {
+            borderRadius: '18px',
+            border: '1px solid',
+            borderColor: appColors.light.border.default,
+            boxShadow: '0 24px 54px rgba(40, 61, 112, 0.10)',
+          },
+        },
+      }}
+    >
+      <DialogTitle
+        sx={{
+          px: { xs: 2.5, sm: 3.5, md: 4.1 },
+          pt: { xs: 2.5, md: 3.1 },
+          pb: 0,
+        }}
+      >
+        <Stack spacing={0.35}>
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 }}>
+            <Box>
+              <Typography
+                sx={{
+                  color: 'text.primary',
+                  fontSize: { xs: '1.55rem', md: '1.8rem' },
+                  lineHeight: 1.08,
+                  fontWeight: 700,
+                  letterSpacing: '-0.03em',
+                }}
+              >
+                Add Team Member
+              </Typography>
+              <Typography
+                sx={{
+                  mt: 1.1,
+                  ml: 0.75,
+                  mb: 1.5,
+                  color: 'text.secondary',
+                  fontSize: { xs: '0.92rem', md: '0.95rem' },
+                  lineHeight: 1.45,
+                  maxWidth: 620,
+                }}
+              >
+                Add an employee to your team using their ClickUp email address.
+              </Typography>
+            </Box>
+            <IconButton
+              aria-label="Close add team member dialog"
+              onClick={onClose}
+              sx={{
+                mt: -0.25,
+                mr: -0.5,
+                color: 'text.secondary',
+                borderRadius: '10px',
+              }}
+            >
+              <CloseRoundedIcon />
+            </IconButton>
+          </Box>
+        </Stack>
+      </DialogTitle>
+      <DialogContent
+        sx={{
+          px: { xs: 2.5, sm: 3.5, md: 4.1 },
+          pb: { xs: 2.5, md: 3.1 },
+          pt: 4.5,
+        }}
+      >
+        <Paper
+          elevation={0}
+          sx={{
+            width: '100%',
+            borderRadius: '14px',
+            border: '1px solid',
+            borderColor: appColors.light.border.default,
+            backgroundColor: appColors.light.background.paper,
+            boxShadow: '0 10px 24px rgba(15, 23, 42, 0.05)',
+            px: { xs: 2, sm: 2.5, md: 2.8 },
+            py: { xs: 2, md: 2.25 },
+          }}
+        >
+          <Stack spacing={3.2}>
+            <Stack direction="row" spacing={1.2} alignItems="center">
+              <Box
+                sx={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '9px',
+                  display: 'grid',
+                  placeItems: 'center',
+                  bgcolor: '#ebf2ff',
+                  color: appColors.light.primary.main,
+                  flex: '0 0 auto',
+                }}
+              >
+                <PersonAddAltOutlinedIcon sx={{ fontSize: 17 }} />
+              </Box>
+              <Typography
+                sx={{
+                  color: 'text.primary',
+                  fontSize: '1.04rem',
+                  lineHeight: 1.2,
+                  fontWeight: 700,
+                }}
+              >
+                Member Information
+              </Typography>
+            </Stack>
+
+            <Stack spacing={0.75}>
+              <Typography
+                component="label"
+                htmlFor="clickup-email"
+                sx={{
+                  color: '#6b7280',
+                  fontSize: 13,
+                  lineHeight: 1.2,
+                  fontWeight: 600,
+                }}
+              >
+                ClickUp Email Address
+              </Typography>
+              <TextField
+                id="clickup-email"
+                placeholder="name@company.com"
+                fullWidth
+                autoComplete="email"
+                InputProps={{
+                  sx: {
+                    minHeight: 42,
+                    borderRadius: '11px',
+                    backgroundColor: '#eef3f8',
+                    '& input': {
+                      px: 1.7,
+                      py: 1.15,
+                      fontSize: 14,
+                      fontWeight: 500,
+                      color: appColors.light.text.primary,
+                    },
+                    '& .MuiOutlinedInput-notchedOutline': {
+                      borderColor: 'transparent',
+                    },
+                    '&:hover .MuiOutlinedInput-notchedOutline': {
+                      borderColor: '#d7dfea',
+                    },
+                    '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+                      borderColor: appColors.light.border.focus,
+                    },
+                  },
+                }}
+              />
+              <Stack direction="row" spacing={0.7} alignItems="flex-start" sx={{ mt: -0.15 }}>
+                <InfoOutlinedIcon sx={{ fontSize: 14, color: '#8a93a7', mt: '2px', flex: '0 0 auto' }} />
+                <Typography
+                  sx={{
+                    color: '#75809a',
+                    fontSize: 12,
+                    lineHeight: 1.45,
+                  }}
+                >
+                  The email must belong to a user in the connected ClickUp workspace.
+                </Typography>
+              </Stack>
+            </Stack>
+
+          </Stack>
+        </Paper>
+      </DialogContent>
+      <DialogActions sx={{ px: { xs: 2.5, sm: 3.5, md: 4.1 }, pb: { xs: 2.5, md: 3.1 }, pt: 0.15, gap: 1.25 }}>
+        <Button
+          type="button"
+          variant="text"
+          onClick={onClose}
+          sx={{
+            minHeight: 42,
+            px: 0.75,
+            color: appColors.light.text.primary,
+            fontWeight: 600,
+            borderRadius: '11px',
+            '&:hover': {
+              backgroundColor: 'transparent',
+              color: appColors.light.primary.main,
+            },
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant="contained"
+          disableElevation
+          onClick={() => undefined}
+          sx={{
+            minWidth: 150,
+            minHeight: 42,
+            borderRadius: '11px',
+            bgcolor: appColors.light.button.primary.base,
+            boxShadow: appColors.light.shadow.button,
+            px: 2.5,
+            '&:hover': {
+              bgcolor: appColors.light.button.primary.hover,
+              boxShadow: appColors.light.shadow.buttonHover,
+            },
+            '&:active': {
+              bgcolor: appColors.light.button.primary.active,
+              boxShadow: 'none',
+            },
+          }}
+        >
+          Add Team Member
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -517,19 +905,19 @@ function SummaryCard({ label, value, accent, background, borderColor }: SummaryC
   return (
     <Paper
       sx={{
-        p: 2.1,
+        p: 1.6,
         borderRadius: '16px',
         border: '1px solid',
         borderColor,
         bgcolor: background,
-        minHeight: 96,
+        minHeight: 84,
         boxShadow: 'none',
       }}
     >
       <Typography sx={{ color: '#64748b', fontSize: 11.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5 }}>
         {label}
       </Typography>
-      <Typography sx={{ mt: 0.9, color: accent, fontSize: 26, lineHeight: 1.15, fontWeight: 700 }}>
+      <Typography sx={{ mt: 0.5, color: accent, fontSize: 26, lineHeight: 1.15, fontWeight: 700 }}>
         {value}
       </Typography>
     </Paper>

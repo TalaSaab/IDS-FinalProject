@@ -23,9 +23,9 @@ function formatTeamName(teamName: string) {
 }
 
 const CardRoot = styled(Paper)<{ $viewMode: 'grid' | 'list' }>(({ $viewMode }) => ({
-  padding: 24,
+  padding: 18,
   borderRadius: '16px',
-  minHeight: $viewMode === 'grid' ? 286 : 'auto',
+  minHeight: $viewMode === 'grid' ? 252 : 'auto',
   boxShadow: 'none',
   transition: 'box-shadow 180ms ease, transform 180ms ease',
   '&:hover': {
@@ -63,8 +63,13 @@ const CapacityBox = styled(Box)({
   paddingInline: 0.1,
 });
 
-const CapacityHeader = styled(Stack)({
-  marginBottom: 6.8,
+const StatusDueRow = styled(Box)({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 12,
+  flexWrap: 'wrap',
+  minWidth: 0,
 });
 
 const CapacitySummary = styled(Typography)({
@@ -72,15 +77,8 @@ const CapacitySummary = styled(Typography)({
   fontWeight: 700,
 });
 
-const CapacitySupport = styled(Typography)({
-  marginTop: 2.5,
-  color: '#64748b',
-  fontSize: 11.5,
-  fontWeight: 500,
-});
-
 const CapacityBarLabel = styled(Typography)({
-  marginBottom: 6,
+  marginBottom: 4,
   color: '#64748b',
   fontSize: 11,
   fontWeight: 600,
@@ -89,7 +87,7 @@ const CapacityBarLabel = styled(Typography)({
 
 const CapacityBarArea = styled(Box)({
   position: 'relative',
-  paddingBottom: 18,
+  paddingBottom: 10,
 });
 
 const CapacityBarTrack = styled(Box)({
@@ -139,7 +137,7 @@ const CapacityDivider = styled(Box)({
 });
 
 const CapacityDividerLabel = styled(Typography)({
-  marginTop: 6,
+  marginTop: 4,
   color: '#64748b',
   fontSize: 10,
   fontWeight: 600,
@@ -169,7 +167,7 @@ const MetricLabel = styled(Typography)({
 });
 
 const MetricValue = styled(Typography)({
-  marginTop: 4.4,
+  marginTop: 2.5,
   fontWeight: 700,
   fontSize: 26,
   lineHeight: 1.15,
@@ -181,7 +179,7 @@ const IdentityText = styled(Box)({
   display: 'flex',
   flexDirection: 'column',
   justifyContent: 'center',
-  gap: 2,
+  gap: 1,
   flex: 1,
 });
 
@@ -213,11 +211,36 @@ const MemberRole = styled(Typography)({
   lineHeight: 1.3,
 });
 
+const DueDatePanel = styled(Box)({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 3,
+  minWidth: 0,
+});
+
+const DueDateLabel = styled(Typography)({
+  color: '#64748b',
+  fontSize: 11,
+  lineHeight: 1.2,
+  textTransform: 'uppercase',
+  fontWeight: 600,
+  letterSpacing: 0.45,
+});
+
+const DueDateValue = styled(Typography)({
+  color: '#172033',
+  fontSize: 14,
+  lineHeight: 1.35,
+  fontWeight: 600,
+  wordBreak: 'break-word',
+});
+
 export function WorkloadCard({ member, viewMode, detailsHref }: WorkloadCardProps) {
   const status = statusConfig[member.status];
   const loadColors = getTeamMemberCardLoadColors(member.capacityPercentage);
   const hasNoTasks = member.totalTasks === 0;
   const statusLabel = hasNoTasks ? 'NO TASKS' : member.status.toUpperCase();
+  const lastTaskDueDateLabel = formatTaskDueDate(member.lastTaskDueDate ?? null);
   const barDisplayMax = Math.max(member.capacityPercentage, 140);
   const safeZoneWidth = (100 / barDisplayMax) * 100;
   const safeFillWidth = (Math.min(member.capacityPercentage, 100) / barDisplayMax) * 100;
@@ -226,8 +249,8 @@ export function WorkloadCard({ member, viewMode, detailsHref }: WorkloadCardProp
 
   return (
     <CardRoot $viewMode={viewMode}>
-      <CardStack spacing={2.6} direction={viewMode === 'list' ? 'row' : 'column'} $viewMode={viewMode}>
-        <IdentityRow direction="row" spacing={2} alignItems="center" $viewMode={viewMode}>
+      <CardStack spacing={1.75} direction={viewMode === 'list' ? 'row' : 'column'} $viewMode={viewMode}>
+        <IdentityRow direction="row" spacing={1.4} alignItems="center" $viewMode={viewMode}>
           <MemberAvatar>
             <PersonRoundedIcon sx={{ fontSize: 24 }} />
           </MemberAvatar>
@@ -252,23 +275,25 @@ export function WorkloadCard({ member, viewMode, detailsHref }: WorkloadCardProp
           </IdentityText>
         </IdentityRow>
 
-        <MetricsRow direction="row" spacing={{ xs: 2, sm: 2.5 }} $viewMode={viewMode}>
+        <MetricsRow direction="row" spacing={{ xs: 1.5, sm: 1.75 }} $viewMode={viewMode}>
           <MetricBlock label="Tasks" value={member.totalTasks.toString()} color={workloadMetricColors.totalTasks} />
           <MetricBlock label="Hours" value={`${member.totalEffortHours}h`} color={workloadMetricColors.effortHours} />
           <MetricBlock label="Weight" value={`${member.capacityPercentage}%`} color={loadColors.accent} />
         </MetricsRow>
 
-        <CapacityBox>
-          <CapacityHeader spacing={0}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
+          <StatusDueRow>
             <CapacitySummary sx={{ color: hasNoTasks ? '#64748b' : loadColors.accent }}>
               {hasNoTasks ? 'No active tasks' : loadColors.summaryText}
             </CapacitySummary>
-            <CapacitySupport>
-              {hasNoTasks
-                ? 'This member has no scheduled work in the selected range.'
-                : loadColors.usageText}
-            </CapacitySupport>
-          </CapacityHeader>
+            <DueDatePanel sx={{ alignItems: 'flex-end', textAlign: 'right' }}>
+              <DueDateLabel>Last task due</DueDateLabel>
+              <DueDateValue>{lastTaskDueDateLabel}</DueDateValue>
+            </DueDatePanel>
+          </StatusDueRow>
+        </Box>
+
+        <CapacityBox>
           <CapacityBarLabel>{hasNoTasks ? 'Workload state' : loadColors.barLabel}</CapacityBarLabel>
           <CapacityBarArea>
             <CapacityBarTrack>
@@ -295,7 +320,7 @@ export function WorkloadCard({ member, viewMode, detailsHref }: WorkloadCardProp
             alignSelf: viewMode === 'list' ? 'center' : 'stretch',
             width: viewMode === 'list' ? 176 : '100%',
             minWidth: viewMode === 'list' ? 176 : 'auto',
-            paddingBlock: 1.35,
+            paddingBlock: 1.05,
             borderRadius: '12px',
             backgroundColor: appColors.light.button.detail.base,
             color: '#ffffff',
@@ -334,4 +359,20 @@ function MetricBlock({ label, value, color }: MetricBlockProps) {
       <MetricValue sx={{ color }}>{value}</MetricValue>
     </MetricWrapper>
   );
+}
+
+function formatTaskDueDate(value: string | null | undefined) {
+  if (!value) {
+    return 'No due date';
+  }
+
+  const parsedDate = new Date(value);
+  if (Number.isNaN(parsedDate.getTime())) {
+    return 'No due date';
+  }
+
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+  }).format(parsedDate);
 }
