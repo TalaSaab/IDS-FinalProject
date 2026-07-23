@@ -3,6 +3,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using IDS.Project.Application.Abstractions.Services;
 using IDS.Project.Application.DTOs.Auth;
+using IDS.Project.Application.DTOs.ClickUp;
 using IDS.Project.Domain.Constants;
 using IDS.Project.Infrastructure.Authentication;
 using IDS.Project.Infrastructure.Identity;
@@ -22,6 +23,8 @@ public sealed partial class AuthController(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
     IAuthenticationSchemeProvider authenticationSchemeProvider,
+    IClickUpApiClient clickUpApiClient,
+    IClickUpConnectionService clickUpConnectionService,
     JwtService jwtService,
     JwtConfigurationStatus jwtConfigurationStatus,
     IPasswordResetEmailService passwordResetEmailService,
@@ -33,8 +36,10 @@ public sealed partial class AuthController(
     private static readonly TimeSpan OAuthTicketLifetime = TimeSpan.FromMinutes(5);
     private const string GoogleScheme = "Google";
     private const string GitHubScheme = "GitHub";
+    private const string ClickUpScheme = "ClickUp";
     private const string PasswordResetRequestAcknowledgement = "If an account matches that email, a password reset link will be sent shortly.";
-    public sealed record ExternalProvidersResponseDto(bool Google, bool GitHub);
+    public sealed record ExternalProvidersResponseDto(
+        bool ClickUp);
 
     [HttpPost("register")]
     [AllowAnonymous]
@@ -281,13 +286,13 @@ public sealed partial class AuthController(
     public async Task<ActionResult<ExternalProvidersResponseDto>> GetExternalProviders()
     {
         var schemes = await authenticationSchemeProvider.GetAllSchemesAsync();
+
         var configuredSchemes = schemes
             .Select(scheme => scheme.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         return Ok(new ExternalProvidersResponseDto(
-            IsExternalProviderAvailable(configuredSchemes, GoogleScheme),
-            IsExternalProviderAvailable(configuredSchemes, GitHubScheme)));
+            IsExternalProviderAvailable(configuredSchemes, ClickUpScheme)));
     }
 
     [HttpGet("external/google/start")]
@@ -316,6 +321,22 @@ public sealed partial class AuthController(
             frontendOrigin);
     }
 
+    [HttpGet("external/clickup/start")]
+    [AllowAnonymous]
+    public IActionResult ClickUpStart(
+        [FromQuery] string? flow,
+        [FromQuery] string? frontendOrigin)
+    {
+        var normalizedFlow = NormalizeFlow(flow);
+
+        return StartConfiguredExternalOAuth(
+            ClickUpScheme,
+            "ClickUp",
+            normalizedFlow,
+            nameof(CompleteClickUpExternalOAuth),
+            frontendOrigin);
+    }
+
     [HttpGet("external/{provider}/start")]
     [HttpGet("oauth/{provider}")]
     [AllowAnonymous]
@@ -329,6 +350,11 @@ public sealed partial class AuthController(
         if (string.Equals(provider, "github", StringComparison.OrdinalIgnoreCase))
         {
             return GitHubStart(flow, frontendOrigin);
+        }
+
+        if (string.Equals(provider, "clickup", StringComparison.OrdinalIgnoreCase))
+        {
+            return ClickUpStart(flow, frontendOrigin);
         }
 
         if (!TryResolveProviderScheme(provider, out var scheme, out var providerLabel))
@@ -409,6 +435,36 @@ public sealed partial class AuthController(
                 normalizedFlow,
                 ticket: null,
                 error: "Unable to complete GitHub sign-in right now. Please try again.",
+                frontendOrigin: frontendOrigin));
+        }
+        finally
+        {
+            await SafeSignOutExternalAsync();
+        }
+    }
+
+    [HttpGet("external/clickup/complete")]
+    [AllowAnonymous]
+    public async Task<IActionResult> CompleteClickUpExternalOAuth(
+        [FromQuery] string? flow,
+        [FromQuery] string? frontendOrigin,
+        [FromQuery] string? remoteError,
+        CancellationToken cancellationToken)
+    {
+        var normalizedFlow = NormalizeFlow(flow);
+
+        try
+        {
+            logger.LogInformation("Completing ClickUp external sign-in for flow {Flow}.", normalizedFlow);
+            return await CompleteClickUpExternalSignInCore(normalizedFlow, frontendOrigin, remoteError, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "ClickUp external sign-in completion failed for flow {Flow}.", normalizedFlow);
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "Unable to complete ClickUp sign-in right now. Please try again.",
                 frontendOrigin: frontendOrigin));
         }
         finally

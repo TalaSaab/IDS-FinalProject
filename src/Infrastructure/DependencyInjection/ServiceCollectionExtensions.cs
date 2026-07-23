@@ -1,8 +1,10 @@
 using System.Text;
 using AspNet.Security.OAuth.GitHub;
+using IDS.Project.Application.Abstractions.Integrations.ClickUp;
 using IDS.Project.Application.Abstractions.Services;
 using IDS.Project.Infrastructure.Authentication;
 using IDS.Project.Infrastructure.ChangeRequests;
+using IDS.Project.Infrastructure.Integrations;
 using IDS.Project.Infrastructure.Identity;
 using IDS.Project.Infrastructure.Persistence;
 using IDS.Project.Infrastructure.Tasks;
@@ -19,6 +21,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.WebUtilities;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Json;
 
 namespace IDS.Project.Infrastructure.DependencyInjection;
 
@@ -28,6 +33,8 @@ public static class ServiceCollectionExtensions
     {
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseSqlServer(configuration.GetConnectionString("DefaultConnection")));
+
+        services.AddDataProtection();
 
         services
             .AddIdentityCore<ApplicationUser>(options =>
@@ -99,9 +106,19 @@ public static class ServiceCollectionExtensions
 
         ConfigureGoogleOAuth(authenticationBuilder, configuration);
         ConfigureGitHubOAuth(authenticationBuilder, configuration);
+        ConfigureClickUpOAuth(authenticationBuilder, configuration);
+        services.AddHttpClient<IClickUpApiClient, ClickUpApiClient>(client =>
+        {
+            client.BaseAddress = new Uri("https://api.clickup.com/api/v2/");
+            client.Timeout = TimeSpan.FromSeconds(30);
+        });
         services.AddScoped<JwtService>();
         services.AddScoped<IPasswordResetEmailService, PasswordResetEmailService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IClickUpTokenProtector, ClickUpTokenProtector>();
+        services.AddScoped<IClickUpConnectionService, ClickUpConnectionService>();
+        services.AddScoped<IClickUpTaskDiscoveryService, ClickUpTaskDiscoveryService>();
+        services.AddScoped<IClickUpSynchronizationService, ClickUpSynchronizationService>();
         services.AddScoped<IWorkloadQueryService, WorkloadQueryService>();
         services.AddScoped<ITaskQueryService, TaskQueryService>();
         services.AddScoped<ITaskCommandService, TaskCommandService>();
@@ -165,6 +182,70 @@ public static class ServiceCollectionExtensions
             options.Scope.Add("user:email");
             ConfigureAuthorizationRedirect(options, "GitHub", callbackPath, backendBaseUrl);
             ApplyCommonOAuthErrorHandling(options, "GitHub");
+        });
+    }
+
+    private static void ConfigureClickUpOAuth(AuthenticationBuilder authenticationBuilder, IConfiguration configuration)
+    {
+        var clientId = ResolveConfiguredValue(configuration, "Authentication:ClickUp:ClientId");
+        var clientSecret = ResolveConfiguredValue(configuration, "Authentication:ClickUp:ClientSecret");
+        var callbackPath = ResolveConfiguredValue(configuration, "Authentication:ClickUp:CallbackPath")
+            ?? "/";
+        var authorizationEndpoint = ResolveConfiguredValue(configuration, "Authentication:ClickUp:AuthorizationEndpoint")
+            ?? "https://app.clickup.com/api";
+        var tokenEndpoint = ResolveConfiguredValue(configuration, "Authentication:ClickUp:TokenEndpoint")
+            ?? "https://api.clickup.com/api/v2/oauth/token";
+        var userInformationEndpoint = ResolveConfiguredValue(configuration, "Authentication:ClickUp:UserInformationEndpoint")
+            ?? "https://api.clickup.com/api/v2/user";
+        var backendBaseUrl = ResolveBackendBaseUrl(configuration["Backend:BaseUrl"]);
+
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+        {
+            return;
+        }
+
+        authenticationBuilder.AddOAuth("ClickUp", options =>
+        {
+            options.SignInScheme = IdentityConstants.ExternalScheme;
+            options.ClientId = clientId;
+            options.ClientSecret = clientSecret;
+            options.CallbackPath = callbackPath;
+            options.AuthorizationEndpoint = authorizationEndpoint;
+            options.TokenEndpoint = tokenEndpoint;
+            options.UserInformationEndpoint = userInformationEndpoint;
+            options.SaveTokens = true;
+
+            options.ClaimActions.MapJsonKey(ClaimTypes.NameIdentifier, "id");
+            options.ClaimActions.MapJsonKey(ClaimTypes.Name, "username");
+            options.ClaimActions.MapJsonKey(ClaimTypes.Email, "email");
+
+            options.Events.OnCreatingTicket = async context =>
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, context.Options.UserInformationEndpoint);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", context.AccessToken);
+
+                using var response = await context.Backchannel.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    context.HttpContext.RequestAborted);
+
+                response.EnsureSuccessStatusCode();
+
+                await using var responseStream = await response.Content.ReadAsStreamAsync(context.HttpContext.RequestAborted);
+                using var payload = await JsonDocument.ParseAsync(responseStream, cancellationToken: context.HttpContext.RequestAborted);
+
+                if (!payload.RootElement.TryGetProperty("user", out var userElement)
+                    || userElement.ValueKind != JsonValueKind.Object)
+                {
+                    throw new InvalidOperationException(
+                        "ClickUp user information response did not contain a valid user object.");
+                }
+
+                context.RunClaimActions(userElement);
+            };
+
+            ConfigureAuthorizationRedirect(options, "ClickUp", callbackPath, backendBaseUrl);
+            ApplyCommonOAuthErrorHandling(options, "ClickUp");
         });
     }
 
@@ -343,6 +424,11 @@ public static class ServiceCollectionExtensions
         if (string.Equals(provider, "GitHub", StringComparison.OrdinalIgnoreCase))
         {
             return "/api/auth/external/github/complete";
+        }
+
+        if (string.Equals(provider, "ClickUp", StringComparison.OrdinalIgnoreCase))
+        {
+            return "/api/auth/external/clickup/complete";
         }
 
         return "/api/auth/external/complete";

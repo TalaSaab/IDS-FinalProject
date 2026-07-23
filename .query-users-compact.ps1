@@ -1,0 +1,2 @@
+Import-Module SQLPS
+Invoke-Sqlcmd -ConnectionString 'Server=.\SQLEXPRESS;Database=IdsProjectDb;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False;MultipleActiveResultSets=True' -Query "SELECT Id, Email, TeamId, ClickUpUserId, IsActive FROM AspNetUsers WHERE Email IN ('yusuf.nasser@ids.local','s.slim@ids-fintech.com');" | Select-Object Id,Email,TeamId,ClickUpUserId,IsActive | Format-Table -AutoSize

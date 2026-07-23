@@ -187,6 +187,34 @@ public sealed class AuthService(
         return await CreateSessionAsync(user, fallbackEmail, rememberMe: true);
     }
 
+    public async Task<LoginResultDto> LoginWithClickUpAsync(string email, CancellationToken cancellationToken = default)
+    {
+        var normalizedEmail = email.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedEmail))
+        {
+            return LoginResultDto.ExternalAuthFailed("Only existing Team Leader accounts can sign in with ClickUp.");
+        }
+
+        var user = await userManager.FindByEmailAsync(normalizedEmail);
+        if (user is null)
+        {
+            return LoginResultDto.ExternalAuthFailed("Only existing Team Leader accounts can sign in with ClickUp.");
+        }
+
+        if (!user.IsActive)
+        {
+            return LoginResultDto.ExternalAuthFailed("Only existing Team Leader accounts can sign in with ClickUp.");
+        }
+
+        var roles = await userManager.GetRolesAsync(user);
+        if (!roles.Contains(RoleNames.TeamLeader, StringComparer.OrdinalIgnoreCase))
+        {
+            return LoginResultDto.ExternalAuthFailed("Only existing Team Leader accounts can sign in with ClickUp.");
+        }
+
+        return await CreateSessionAsync(user, normalizedEmail, rememberMe: true);
+    }
+
     private async Task<LoginResultDto> CreateSessionAsync(ApplicationUser user, string fallbackEmail, bool rememberMe)
     {
         var roles = await userManager.GetRolesAsync(user);

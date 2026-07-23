@@ -10,6 +10,10 @@ public sealed class TaskItem : BaseEntity
 
     public string Description { get; set; } = string.Empty;
 
+    public string? ExternalId { get; set; }
+
+    public string? ExternalSource { get; set; }
+
     public string AssignedMemberId { get; set; } = string.Empty;
 
     public string CreatedById { get; set; } = string.Empty;

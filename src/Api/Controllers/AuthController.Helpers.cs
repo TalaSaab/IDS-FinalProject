@@ -1,7 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using IDS.Project.Application.DTOs.Auth;
+using IDS.Project.Application.DTOs.ClickUp;
 using IDS.Project.Domain.Constants;
+using IDS.Project.Infrastructure.Authentication;
 using IDS.Project.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -13,6 +15,9 @@ namespace IDS.Project.Api.Controllers;
 
 public sealed partial class AuthController
 {
+    private const string ClickUpSetupTicketCachePrefix = "auth.clickup.setup:";
+    private static readonly TimeSpan ClickUpSetupTicketLifetime = TimeSpan.FromMinutes(5);
+
     private async Task EnsureStandardUserRolesAsync(ApplicationUser user)
     {
         foreach (var role in new[] { RoleNames.Member })
@@ -213,6 +218,269 @@ public sealed partial class AuthController
             frontendOrigin: ResolveFrontendOrigin(result.Properties, frontendOrigin)));
     }
 
+    private async Task<IActionResult> CompleteClickUpExternalSignInCore(
+        string normalizedFlow,
+        string? frontendOrigin,
+        string? remoteError,
+        CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(remoteError))
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: ResolveRemoteErrorMessage(remoteError),
+                frontendOrigin: frontendOrigin));
+        }
+
+        if (!jwtConfigurationStatus.IsConfigured)
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "External sign-in is temporarily unavailable. Contact your administrator.",
+                frontendOrigin: frontendOrigin));
+        }
+
+        var result = await HttpContext.AuthenticateAsync(IdentityConstants.ExternalScheme);
+        if (!result.Succeeded || result.Principal is null)
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "Unable to read ClickUp sign-in response. Please try again.",
+                frontendOrigin: frontendOrigin));
+        }
+
+        var accessToken = result.Properties?.GetTokenValue("access_token");
+        if (string.IsNullOrWhiteSpace(accessToken))
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "ClickUp access token was not returned by the OAuth provider.",
+                frontendOrigin: ResolveFrontendOrigin(result.Properties, frontendOrigin)));
+        }
+
+        try
+        {
+            await RunClickUpDiagnosticAsync(accessToken, cancellationToken);
+        }
+        catch (ClickUpApiException ex)
+        {
+            Console.WriteLine("CLICKUP TEST START");
+            Console.WriteLine($"First failing stage: {ClassifyClickUpStage(ex.Endpoint)}");
+            Console.WriteLine($"HTTP status: {(int)ex.StatusCode}");
+            Console.WriteLine($"Endpoint: {ex.Endpoint}");
+            Console.WriteLine($"Safe response: {ex.Details}");
+            Console.WriteLine("CLICKUP TEST END");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("CLICKUP TEST START");
+            Console.WriteLine("First failing stage: F. JSON parsing");
+            Console.WriteLine($"Error: {ex.Message}");
+            Console.WriteLine("CLICKUP TEST END");
+        }
+
+        var clickUpUser = await clickUpApiClient.GetCurrentUserAsync(accessToken, cancellationToken);
+        if (string.IsNullOrWhiteSpace(clickUpUser.Email))
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "ClickUp did not return a verified email address.",
+                frontendOrigin: ResolveFrontendOrigin(result.Properties, frontendOrigin)));
+        }
+
+        var applicationUser = await userManager.FindByEmailAsync(clickUpUser.Email);
+        if (applicationUser is null || !applicationUser.IsActive)
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "Only existing Team Leader accounts can sign in with ClickUp.",
+                frontendOrigin: ResolveFrontendOrigin(result.Properties, frontendOrigin)));
+        }
+
+        var roles = await userManager.GetRolesAsync(applicationUser);
+        if (!roles.Contains(RoleNames.TeamLeader, StringComparer.OrdinalIgnoreCase))
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "Only existing Team Leader accounts can sign in with ClickUp.",
+                frontendOrigin: ResolveFrontendOrigin(result.Properties, frontendOrigin)));
+        }
+
+        var loginResult = await authService.LoginWithClickUpAsync(clickUpUser.Email, cancellationToken);
+        if (!loginResult.Succeeded || loginResult.Session is null)
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: loginResult.Error ?? "Only existing Team Leader accounts can sign in with ClickUp.",
+                frontendOrigin: ResolveFrontendOrigin(result.Properties, frontendOrigin)));
+        }
+
+        var workspaces = await clickUpApiClient.GetAuthorizedWorkspacesAsync(accessToken, cancellationToken);
+        if (workspaces.Count == 0)
+        {
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket: null,
+                error: "No ClickUp workspace is available for this account.",
+                frontendOrigin: ResolveFrontendOrigin(result.Properties, frontendOrigin)));
+        }
+
+        var resolvedFrontendOrigin = ResolveFrontendOrigin(result.Properties, frontendOrigin);
+        if (workspaces.Count == 1)
+        {
+            await clickUpConnectionService.SaveConnectionAsync(
+                applicationUser.Id,
+                clickUpUser.UserId,
+                accessToken,
+                workspaces[0],
+                cancellationToken);
+
+            var ticket = Guid.NewGuid().ToString("N");
+            cache.Set(GetOAuthTicketCacheKey(ticket), loginResult.Session.Token, OAuthTicketLifetime);
+
+            return Redirect(BuildFrontendOAuthCallbackUrl(
+                normalizedFlow,
+                ticket,
+                error: null,
+                frontendOrigin: resolvedFrontendOrigin));
+        }
+
+        var setupTicket = CreateClickUpSetupTicket();
+        cache.Set(
+            GetClickUpSetupTicketCacheKey(setupTicket),
+            new ClickUpSetupTicketDto(applicationUser.Id, clickUpUser.UserId, accessToken, workspaces.ToArray()),
+            ClickUpSetupTicketLifetime);
+
+        var oauthTicket = Guid.NewGuid().ToString("N");
+        cache.Set(GetOAuthTicketCacheKey(oauthTicket), loginResult.Session.Token, OAuthTicketLifetime);
+
+        return Redirect(BuildFrontendOAuthCallbackUrl(
+            normalizedFlow,
+            oauthTicket,
+            error: null,
+            frontendOrigin: resolvedFrontendOrigin,
+            clickUpSetupTicket: setupTicket));
+    }
+
+    private async Task RunClickUpDiagnosticAsync(string accessToken, CancellationToken cancellationToken)
+    {
+        var workspaces = await clickUpApiClient.GetAuthorizedWorkspacesAsync(accessToken, cancellationToken);
+        if (workspaces.Count == 0)
+        {
+            Console.WriteLine("CLICKUP TEST START");
+            Console.WriteLine("Workspace: <none>");
+            Console.WriteLine("Members count: 0");
+            Console.WriteLine("Member emails: <none>");
+            Console.WriteLine("Tasks count: 0");
+            Console.WriteLine("Sample task names: <none>");
+            Console.WriteLine("CLICKUP TEST END");
+            return;
+        }
+
+        var workspace = workspaces[0];
+        var members = await clickUpApiClient.GetWorkspaceMembersAsync(accessToken, workspace.WorkspaceId, cancellationToken);
+        var spaces = await clickUpApiClient.GetWorkspaceSpacesAsync(accessToken, workspace.WorkspaceId, cancellationToken);
+
+        var folders = new List<ClickUpFolderDto>();
+        var lists = new List<ClickUpListDto>();
+        foreach (var space in spaces)
+        {
+            var spaceFolders = await clickUpApiClient.GetSpaceFoldersAsync(accessToken, space.Id, cancellationToken);
+            folders.AddRange(spaceFolders);
+            lists.AddRange(await clickUpApiClient.GetSpaceListsAsync(accessToken, space.Id, cancellationToken));
+
+            foreach (var folder in spaceFolders)
+            {
+                try
+                {
+                    lists.AddRange(await clickUpApiClient.GetFolderListsAsync(accessToken, folder.Id, cancellationToken));
+                }
+                catch (ClickUpApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+                {
+                    Console.WriteLine($"Ignored inaccessible folder {folder.Id}: {ex.Details}");
+                }
+            }
+        }
+
+        var tasks = new List<ClickUpDiscoveredTaskDto>();
+        var seenTaskIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var list in lists.GroupBy(item => item.Id, StringComparer.Ordinal).Select(group => group.First()))
+        {
+            try
+            {
+                var listTasks = await clickUpApiClient.GetListTasksAsync(accessToken, list.Id, true, 10, cancellationToken);
+                foreach (var task in listTasks)
+                {
+                    if (!seenTaskIds.Add(task.Id))
+                    {
+                        continue;
+                    }
+
+                    tasks.Add(task);
+                    if (tasks.Count >= 10)
+                    {
+                        break;
+                    }
+                }
+            }
+            catch (ClickUpApiException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound)
+            {
+                Console.WriteLine($"Ignored inaccessible list {list.Id}: {ex.Details}");
+            }
+
+            if (tasks.Count >= 10)
+            {
+                break;
+            }
+        }
+
+        Console.WriteLine("CLICKUP TEST START");
+        Console.WriteLine($"Workspace: {workspace.WorkspaceId} | {workspace.WorkspaceName}");
+        Console.WriteLine($"Members count: {members.Count}");
+        Console.WriteLine($"Member emails: {string.Join(", ", members.Take(10).Select(member => member.Email).Where(email => !string.IsNullOrWhiteSpace(email)))}");
+        Console.WriteLine($"Tasks count: {tasks.Count}");
+        Console.WriteLine($"Sample task names: {string.Join(", ", tasks.Take(10).Select(task => task.Name))}");
+        Console.WriteLine("CLICKUP TEST END");
+    }
+
+    private static string ClassifyClickUpStage(string endpoint)
+    {
+        if (endpoint.Contains("/team/", StringComparison.OrdinalIgnoreCase) && endpoint.Contains("/space", StringComparison.OrdinalIgnoreCase))
+        {
+            return "D. workspace structure discovery";
+        }
+
+        if (endpoint.Contains("/folder/", StringComparison.OrdinalIgnoreCase))
+        {
+            return "D. workspace structure discovery";
+        }
+
+        if (endpoint.Contains("/list/", StringComparison.OrdinalIgnoreCase))
+        {
+            return "E. task retrieval";
+        }
+
+        if (endpoint.Contains("/team", StringComparison.OrdinalIgnoreCase))
+        {
+            return "C. ClickUp workspace/member request";
+        }
+
+        if (endpoint.Contains("/user", StringComparison.OrdinalIgnoreCase))
+        {
+            return "C. ClickUp workspace/member request";
+        }
+
+        return "F. JSON parsing";
+    }
+
     private LoginResponseDto BuildLoginResponseFromJwt(string token, JwtSecurityToken parsedToken)
     {
         var role = ResolvePrimaryRole(parsedToken.Claims
@@ -229,7 +497,7 @@ public sealed partial class AuthController
         return new LoginResponseDto(token, expiresAt, role, email);
     }
 
-    private string BuildFrontendOAuthCallbackUrl(string flow, string? ticket, string? error, string? frontendOrigin)
+    private string BuildFrontendOAuthCallbackUrl(string flow, string? ticket, string? error, string? frontendOrigin, string? clickUpSetupTicket = null)
     {
         var callbackUrl = $"{ResolveFrontendBaseUrl(frontendOrigin)}/oauth/callback";
         callbackUrl = QueryHelpers.AddQueryString(callbackUrl, "flow", flow);
@@ -242,6 +510,11 @@ public sealed partial class AuthController
         if (!string.IsNullOrWhiteSpace(error))
         {
             callbackUrl = QueryHelpers.AddQueryString(callbackUrl, "error", error);
+        }
+
+        if (!string.IsNullOrWhiteSpace(clickUpSetupTicket))
+        {
+            callbackUrl = QueryHelpers.AddQueryString(callbackUrl, "clickupSetupTicket", clickUpSetupTicket);
         }
 
         return callbackUrl;
@@ -316,7 +589,10 @@ public sealed partial class AuthController
             : "login";
     }
 
-    private static bool TryResolveProviderScheme(string provider, out string scheme, out string providerLabel)
+    private static bool TryResolveProviderScheme(
+        string provider,
+        out string scheme,
+        out string providerLabel)
     {
         if (string.Equals(provider, "google", StringComparison.OrdinalIgnoreCase))
         {
@@ -327,8 +603,15 @@ public sealed partial class AuthController
 
         if (string.Equals(provider, "github", StringComparison.OrdinalIgnoreCase))
         {
-            scheme = "GitHub";
+            scheme = GitHubScheme;
             providerLabel = "GitHub";
+            return true;
+        }
+
+        if (string.Equals(provider, "clickup", StringComparison.OrdinalIgnoreCase))
+        {
+            scheme = ClickUpScheme;
+            providerLabel = "ClickUp";
             return true;
         }
 
@@ -360,6 +643,13 @@ public sealed partial class AuthController
 
         return RoleNames.Member;
     }
+
+    private static string CreateClickUpSetupTicket()
+    {
+        return Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+    }
+
+    private static string GetClickUpSetupTicketCacheKey(string ticket) => $"{ClickUpSetupTicketCachePrefix}{ticket.Trim()}";
 
     private static string GetOAuthTicketCacheKey(string ticket) => $"{OAuthTicketCachePrefix}{ticket.Trim()}";
 
@@ -490,4 +780,5 @@ public sealed partial class AuthController
 
         return string.Join(" ", descriptions);
     }
+
 }

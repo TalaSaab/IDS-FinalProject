@@ -53,6 +53,11 @@ internal static class OAuthRedirectUrlBuilder
             ? callbackPath
             : $"/{callbackPath}";
 
+        if (string.Equals(normalizedPath, "/", StringComparison.Ordinal))
+        {
+            return $"{backendUri.Scheme}://{backendUri.Authority}";
+        }
+
         return $"{backendUri.Scheme}://{backendUri.Authority}{normalizedPath}";
     }
 }

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import GitHubIcon from '@mui/icons-material/GitHub';
-import GoogleIcon from '@mui/icons-material/Google';
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded';
 import {
   Alert,
   Box,
@@ -48,10 +47,9 @@ export function SignupPage() {
   const [email, setEmail] = useState(() => locationState?.prefillEmail?.trim() ?? '');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pendingExternalProvider, setPendingExternalProvider] = useState<'google' | 'github' | null>(null);
-  const [externalProviders, setExternalProviders] = useState<{ google: boolean | null; github: boolean | null }>({
-    google: null,
-    github: null,
+  const [pendingExternalProvider, setPendingExternalProvider] = useState<'clickup' | null>(null);
+  const [externalProviders, setExternalProviders] = useState<{ clickup: boolean | null }>({
+    clickup: null,
   });
   const [feedback, setFeedback] = useState<{ severity: FeedbackSeverity; message: string } | null>(() =>
     locationState?.flashMessage
@@ -82,7 +80,7 @@ export function SignupPage() {
         }
       } catch {
         if (isMounted) {
-          setExternalProviders({ google: null, github: null });
+          setExternalProviders({ clickup: null });
         }
       }
     }
@@ -200,15 +198,15 @@ export function SignupPage() {
     }
   }
 
-  function handleSocialSignIn(provider: 'google' | 'github') {
+  function handleSocialSignIn() {
     if (isSubmitting || isExternalAuthStarting) {
       return;
     }
 
-    if (externalProviders[provider] === false) {
+    if (externalProviders.clickup === false) {
       setFeedback({
         severity: 'info',
-        message: `${provider === 'github' ? 'GitHub' : 'Google'} sign-in is not configured right now.`,
+        message: 'ClickUp sign-in is not configured right now.',
       });
       setShowLoginAction(false);
       return;
@@ -216,10 +214,10 @@ export function SignupPage() {
 
     setFeedback(null);
     setShowLoginAction(false);
-    setPendingExternalProvider(provider);
+    setPendingExternalProvider('clickup');
 
     try {
-      const startUrl = buildExternalAuthStartUrl(provider, 'signup');
+      const startUrl = buildExternalAuthStartUrl('clickup', 'signup');
       redirectTimerRef.current = window.setTimeout(() => {
         window.location.assign(startUrl);
       }, 160);
@@ -289,33 +287,16 @@ export function SignupPage() {
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2}>
                     <Button
                       type="button"
-                      variant="outlined"
+                      variant="contained"
                       fullWidth
-                      startIcon={isExternalAuthStarting && pendingExternalProvider === 'google'
+                      startIcon={isExternalAuthStarting && pendingExternalProvider === 'clickup'
                         ? <CircularProgress size={18} thickness={4.5} color="inherit" />
-                        : <GoogleIcon sx={{ fontSize: 19 }} />}
-                      onClick={() => handleSocialSignIn('google')}
+                        : <TaskAltRoundedIcon sx={{ fontSize: 19 }} />}
+                      onClick={() => handleSocialSignIn()}
                       sx={pageStyles.oauthButton}
-                      disabled={isExternalAuthStarting || externalProviders.google === false}
+                      disabled={isExternalAuthStarting || externalProviders.clickup === false}
                     >
-                      {pendingExternalProvider === 'google' ? 'Connecting...' : 'Google'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outlined"
-                      fullWidth
-                      startIcon={isExternalAuthStarting && pendingExternalProvider === 'github'
-                        ? <CircularProgress size={18} thickness={4.5} color="inherit" />
-                        : <GitHubIcon sx={{ fontSize: 19 }} />}
-                      onClick={() => handleSocialSignIn('github')}
-                      sx={pageStyles.oauthButton}
-                      disabled={isExternalAuthStarting || externalProviders.github === false}
-                    >
-                      {pendingExternalProvider === 'github'
-                        ? 'Connecting...'
-                        : externalProviders.github === false
-                          ? 'GitHub Unavailable'
-                          : 'GitHub'}
+                      {pendingExternalProvider === 'clickup' ? 'Connecting...' : 'Continue with ClickUp'}
                     </Button>
                   </Stack>
 
