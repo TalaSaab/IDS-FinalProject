@@ -162,40 +162,6 @@ appsettings.json
 appsettings.Development.json
 ```
 
----
-
-# Authentication Configuration
-
-From `src/Api`
-
-```bash
-dotnet user-secrets set "Authentication:Google:ClientId" "<google-client-id>"
-dotnet user-secrets set "Authentication:Google:ClientSecret" "<google-client-secret>"
-
-dotnet user-secrets set "Authentication:GitHub:ClientId" "<github-client-id>"
-dotnet user-secrets set "Authentication:GitHub:ClientSecret" "<github-client-secret>"
-
-dotnet user-secrets set "Jwt:Key" "<32+-character-random-secret>"
-```
-
-Backend configuration keys:
-
-```
-Authentication:Google:ClientId
-Authentication:Google:ClientSecret
-
-Authentication:GitHub:ClientId
-Authentication:GitHub:ClientSecret
-
-Jwt:Key
-Jwt:Issuer
-Jwt:Audience
-
-Backend:BaseUrl
-Frontend:BaseUrl
-```
-
----
 
 # ClickUp Configuration
 
