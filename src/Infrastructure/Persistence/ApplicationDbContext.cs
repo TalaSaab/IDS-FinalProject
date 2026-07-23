@@ -24,6 +24,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<WeightMultiplierSetting> WeightMultiplierSettings => Set<WeightMultiplierSetting>();
 
+    public DbSet<ClickUpConnection> ClickUpConnections => Set<ClickUpConnection>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -37,10 +39,15 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<TaskItem>(entity =>
         {
             entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.ExternalId).HasMaxLength(100);
+            entity.Property(x => x.ExternalSource).HasMaxLength(50);
             entity.Property(x => x.AssignedMemberId).HasMaxLength(450).IsRequired();
             entity.Property(x => x.CreatedById).HasMaxLength(450).IsRequired();
             entity.Property(x => x.RequiredSpecialization).HasConversion<int>();
             entity.Property(x => x.EstimatedEffortHours).HasPrecision(8, 2);
+            entity.HasIndex(x => new { x.ExternalSource, x.ExternalId })
+                .IsUnique()
+                .HasFilter("[ExternalSource] IS NOT NULL AND [ExternalId] IS NOT NULL");
             entity.HasOne(x => x.Team)
                 .WithMany(x => x.Tasks)
                 .HasForeignKey(x => x.TeamId)
@@ -84,6 +91,55 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(x => x.Category).HasMaxLength(50).IsRequired();
             entity.Property(x => x.Key).HasMaxLength(50).IsRequired();
             entity.Property(x => x.Value).HasPrecision(8, 2);
+        });
+
+        builder.Entity<ClickUpConnection>(entity =>
+        {
+            entity.Property(x => x.ApplicationUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.Property(x => x.TeamId);
+
+            entity.Property(x => x.ClickUpUserId)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.WorkspaceId)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.WorkspaceName)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.Property(x => x.ProtectedAccessToken)
+                .IsRequired();
+
+            entity.HasIndex(x => new
+                {
+                    x.ApplicationUserId,
+                    x.WorkspaceId
+                })
+                .IsUnique();
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(x => x.ApplicationUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<Team>()
+                .WithMany()
+                .HasForeignKey(x => x.TeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ApplicationUser>(entity =>
+        {
+            entity.Property(x => x.ClickUpUserId).HasMaxLength(100);
+            entity.HasIndex(x => x.ClickUpUserId)
+                .IsUnique()
+                .HasFilter("[ClickUpUserId] IS NOT NULL");
         });
     }
 }

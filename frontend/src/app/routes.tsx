@@ -17,6 +17,7 @@ import { TaskDetailsPage } from '../pages/TaskDetails/TaskDetailsPage';
 import { TaskFormPage } from '../pages/TaskForm/TaskFormPage';
 import { ChangeRequestsPage } from '../pages/ChangeRequests/ChangeRequestsPage';
 import { OAuthCallbackPage } from '../pages/OAuth/OAuthCallbackPage';
+import { ClickUpWorkspaceSelectionPage } from '../pages/Integrations/ClickUpWorkspaceSelectionPage';
 
 export const router = createBrowserRouter([
   {
@@ -121,6 +122,14 @@ export const router = createBrowserRouter([
             element: (
               <RoleRoute allowedRoles={['TeamLeader']}>
                 <ChangeRequestsPage />
+              </RoleRoute>
+            ),
+          },
+          {
+            path: 'integrations/clickup/select',
+            element: (
+              <RoleRoute allowedRoles={['TeamLeader']}>
+                <ClickUpWorkspaceSelectionPage />
               </RoleRoute>
             ),
           },

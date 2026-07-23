@@ -37,6 +37,8 @@ interface WorkloadOverviewProps {
   data: WorkloadSummaryModel | null;
   error: string;
   isLoading: boolean;
+  clickUpConnectionStatus: 'loading' | 'connected' | 'disconnected' | 'error';
+  clickUpWorkspaceName: string;
   period: WorkloadPeriod;
   search: string;
   sortBy: WorkloadSort;
@@ -175,6 +177,8 @@ export function WorkloadOverview({
   data,
   error,
   isLoading,
+  clickUpConnectionStatus,
+  clickUpWorkspaceName,
   period,
   search,
   sortBy,
@@ -266,6 +270,26 @@ export function WorkloadOverview({
           </Typography>
           <Typography sx={{ mt: 0.55, color: 'text.secondary' }}>
             Monitor and distribute tasks for your team.
+          </Typography>
+          <Typography
+            sx={{
+              mt: 0.85,
+              color: clickUpConnectionStatus === 'connected'
+                ? '#1f7a46'
+                : clickUpConnectionStatus === 'error'
+                  ? '#b45309'
+                  : '#6b7280',
+              fontSize: 12.5,
+              fontWeight: 600,
+            }}
+          >
+            {clickUpConnectionStatus === 'loading'
+              ? 'Checking ClickUp connection...'
+              : clickUpConnectionStatus === 'connected'
+                ? `ClickUp connected: ${clickUpWorkspaceName}`
+                : clickUpConnectionStatus === 'error'
+                  ? 'Unable to verify ClickUp connection'
+                  : 'ClickUp is not connected'}
           </Typography>
         </Box>
 

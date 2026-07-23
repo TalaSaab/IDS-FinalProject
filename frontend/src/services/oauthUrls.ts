@@ -1,6 +1,6 @@
 import { resolveAuthBackendOrigin } from './authEndpoints';
 
-type ExternalProvider = 'google' | 'github';
+type ExternalProvider = 'clickup';
 type ExternalAuthFlow = 'login' | 'signup';
 
 export function buildExternalAuthStartUrl(provider: ExternalProvider, flow: ExternalAuthFlow): string {

@@ -21,6 +21,7 @@ export function OAuthCallbackPage() {
       const searchParams = await waitForOAuthCallbackParams();
       const error = searchParams.get('error')?.trim();
       const ticket = searchParams.get('ticket')?.trim();
+      const clickupSetupTicket = searchParams.get('clickupSetupTicket')?.trim();
       const providerCode = searchParams.get('code')?.trim();
       const providerState = searchParams.get('state')?.trim();
 
@@ -63,6 +64,11 @@ export function OAuthCallbackPage() {
         );
 
         if (!isActive) {
+          return;
+        }
+
+        if (clickupSetupTicket) {
+          navigate(`/integrations/clickup/select?ticket=${encodeURIComponent(clickupSetupTicket)}`, { replace: true });
           return;
         }
 

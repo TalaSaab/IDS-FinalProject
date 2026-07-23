@@ -4,6 +4,8 @@ namespace IDS.Project.Infrastructure.Identity;
 
 public sealed class ApplicationUser : IdentityUser
 {
+    public string? ClickUpUserId { get; set; }
+
     public string FullName { get; set; } = string.Empty;
 
     public Guid? TeamId { get; set; }

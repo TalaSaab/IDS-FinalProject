@@ -4,11 +4,11 @@ import styled from 'styled-components';
 
 interface ExternalAuthLoadingStateProps {
   open: boolean;
-  provider: 'google' | 'github' | null;
+  provider: 'clickup' | null;
 }
 
 export function ExternalAuthLoadingState({ open, provider }: ExternalAuthLoadingStateProps) {
-  const providerLabel = provider === 'github' ? 'GitHub' : 'Google';
+  const providerLabel = 'ClickUp';
 
   return (
     <LoadingBackdrop open={open}>
