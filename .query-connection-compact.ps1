@@ -1,2 +1,0 @@
-Import-Module SQLPS
-Invoke-Sqlcmd -ConnectionString 'Server=.\SQLEXPRESS;Database=IdsProjectDb;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=False;MultipleActiveResultSets=True' -Query "SELECT ApplicationUserId, WorkspaceId, WorkspaceName, TeamId, IsActive FROM ClickUpConnections ORDER BY UpdatedAt DESC;" | Select-Object ApplicationUserId,WorkspaceId,WorkspaceName,TeamId,IsActive | Format-Table -AutoSize
